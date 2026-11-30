@@ -110,6 +110,9 @@ function hermite(buf, pos, len) {
   return ((c3 * f + c2) * f + c1) * f + x0;
 }
 
+// fran7: duración del micro-fundido de los saltos (hot cues, cue, beat jump, loops, slicer, realinear la fase)
+const JUMP_XF = 0.005;
+
 // Reloj del medidor de carga (ver process)
 const CLOCK = (typeof performance !== 'undefined' && performance && typeof performance.now === 'function') ? () => performance.now() : () => Date.now();
 // (solo pruebas) ocupar el hilo de audio `ms` milisegundos con cálculo: el reloj del hilo de audio puede ser de 1 ms,
@@ -201,9 +204,11 @@ class DeckProcessor extends AudioWorkletProcessor {
       case 'seek': case 'seekBy': {
         // seekBy: salto relativo (fase del sync), exacto aunque llegue unos milisegundos después de pedirlo
         const to = Math.max(0, Math.min(this.len - 1, m.t === 'seekBy' ? this.pos + m.v : m.v));
-        // xf: salto corto sonando (realinear la fase del sync) → fundido de 6 ms desde lo que sonaba, sin clic
-        if (m.xf && this.playing && !this.scratch && Math.abs(to - this.pos) > 64) { this.xfPos = this.pos; this.xfN = this.xfLen = Math.round(0.006 * sampleRate); }
-        else this.xfN = 0;
+        if (m.sq != null) this.sq = m.sq;
+        // fran7: TODO salto que suena (hot cue, cue, beat jump, slicer, realinear la fase…) se hace con un
+        // micro-fundido cruzado desde lo que sonaba: antes solo el del sync; los demás cortaban la onda en seco
+        // y se oía un chasquido («como si desplazases el vinilo»). xf ya no hace falta, se deja por compatibilidad.
+        this.jumpFade(to);
         this.pos = to;
         if (m.t === 'seek') this.nudgeRem = 0;
         if (!this.slipping) this.shadow = this.pos;
@@ -214,7 +219,7 @@ class DeckProcessor extends AudioWorkletProcessor {
       case 'loop':
         this.loopOn = !!m.on;
         if (m.s != null) { this.loopS = m.s; this.loopE = m.e; }
-        if (this.loopOn && m.jump && (this.pos >= this.loopE || this.pos < this.loopS)) this.pos = this.loopS;
+        if (this.loopOn && m.jump && (this.pos >= this.loopE || this.pos < this.loopS)) { this.jumpFade(this.loopS); this.pos = this.loopS; }
         break;
       case 'scratch':
         // al tocar el plato sonando, la pista frena en la distancia que recorre en 2 bloques (≈ 5 ms): con
@@ -235,6 +240,7 @@ class DeckProcessor extends AudioWorkletProcessor {
             const to = Math.min(this.shadow, this.len - 1);
             const n = Math.round(this.slipRelease * sampleRate);
             if (n > 0 && this.playing && !this.scratch && Math.abs(to - this.pos) > 64) { this.xfPos = this.pos; this.xfN = this.xfLen = n; }
+            else this.jumpFade(to); // sin «retorno del slip»: al menos el micro-fundido (sin chasquido)
             this.pos = to;
             if (this.scratch) this.scratchTarget = this.pos;
           }
@@ -248,6 +254,16 @@ class DeckProcessor extends AudioWorkletProcessor {
     }
   }
 
+  // fran7 · Micro-fundido de un salto: la cabeza vieja sigue sonando JUMP_XF s y se funde (potencia constante)
+  // con la nueva. Solo si se oye algo (velocidad ≠ 0, sin tocar el plato) y el salto es de verdad (> 64 muestras).
+  // max: muestras como mucho (en loops muy cortos, un cuarto del loop)
+  jumpFade(to, max = Infinity) {
+    if (this.scratch || Math.abs(this.cur) < 0.02 || Math.abs(to - this.pos) <= 64 || !this.L) return;
+    const n = Math.max(16, Math.min(Math.round(JUMP_XF * sampleRate), Math.floor(max)));
+    // un fundido largo en curso (retorno del slip) se respeta; uno corto se rehace desde lo que suena ahora
+    if (this.xfN > n) return;
+    this.xfPos = this.pos; this.xfN = this.xfLen = n;
+  }
   // Suma de stems en una posición con las ganancias actuales: o[0..1] = principal, o[2..3] = envío a FX
   mixStems(pos, o) {
     let l = 0, r = 0, a = 0, b = 0;
@@ -396,9 +412,10 @@ class DeckProcessor extends AudioWorkletProcessor {
       this.pos += s * ratio;
       if (this.slipping) this.shadow += shadowStep;
       if (this.loopOn && this.loopE > this.loopS) {
+        // fran7: la vuelta del loop también con micro-fundido (un cuarto del loop como mucho: rolls de 1/32)
         const ll = this.loopE - this.loopS;
-        if (s >= 0 && this.pos >= this.loopE) this.pos -= ll;
-        else if (s < 0 && this.pos < this.loopS) this.pos += ll;
+        if (s >= 0 && this.pos >= this.loopE) { const to = this.pos - ll; this.jumpFade(to, ll / 4); this.pos = to; }
+        else if (s < 0 && this.pos < this.loopS) { const to = this.pos + ll; this.jumpFade(to, ll / 4); this.pos = to; }
       }
       if (this.pos >= len - 1) {
         this.pos = len - 1;
@@ -413,7 +430,7 @@ class DeckProcessor extends AudioWorkletProcessor {
       this.tick = 0;
       // f = muestra de audio de este instante: la interfaz compara los decks en el mismo instante exacto
       const f = typeof currentFrame === 'number' ? currentFrame + n : undefined; // (sin él en pruebas de Node antiguas)
-      this.port.postMessage({ t: 's', pos: this.pos, sp: this.cur, sh: this.shadow, sl: this.slipping, f, lat: this.psMix * this.ps.avg });
+      this.port.postMessage({ t: 's', pos: this.pos, sp: this.cur, sh: this.shadow, sl: this.slipping, f, lat: this.psMix * this.ps.avg, sq: this.sq });
     }
     return true;
   }

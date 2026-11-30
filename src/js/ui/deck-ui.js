@@ -289,6 +289,26 @@ export class DeckUI {
     this._guardT = setTimeout(close, 6000);
   }
 
+  // fran7 · Aviso de grid desplazado: «El grid de este tema parece desplazado X ms · Corregir». Corregir mueve el
+  // grid entero al bombo (se puede deshacer y queda como manual). Se quita al cargar otra pista, con ✕ o a los 20 s.
+  showGridOffset(o) {
+    clearTimeout(this._gridOffT);
+    if (this.gridOffEl) { this.gridOffEl.remove(); this.gridOffEl = null; }
+    if (!o) return;
+    const close = () => { clearTimeout(this._gridOffT); if (this.gridOffEl) { this.gridOffEl.remove(); this.gridOffEl = null; } };
+    const fix = btn('Corregir', { cls: 'small primary go-fix', title: 'Mueve el grid entero para que las líneas caigan en el bombo. Se puede deshacer y queda como grid manual.', onClick: () => { close(); o.fix(); } });
+    const x = btn('✕', { cls: 'micro lg-close', title: 'Cerrar el aviso (no se vuelve a avisar de este tema en esta sesión)', onClick: () => { close(); o.dismiss && o.dismiss(); } });
+    x.setAttribute('aria-label', 'Cerrar el aviso');
+    const ms = Math.abs(o.ms), dir = o.ms > 0 ? 'antes' : 'después';
+    this.gridOffEl = el('div', { class: 'load-guard grid-off', role: 'status' },
+      el('b', {}, `El grid de este tema parece desplazado ${ms} ms`),
+      el('span', {}, `Las líneas caen ${ms} ms ${dir} que el bombo en todo el tema.`),
+      el('div', { class: 'lg-actions' }, fix, x));
+    this.root.appendChild(this.gridOffEl);
+    this._gridOffT = setTimeout(close, 20000);
+    const off = this.deck.on('track', () => { close(); off && off(); });
+  }
+
   bindPlatter() {
     // gestos en ui/jog-gesture.js: zona muerta (un clic no mueve la pista) y giro por distancia, no por ángulo
     const c = this.platter, g = new PlatterGesture(this.deck, this.app), steps = new WheelSteps();

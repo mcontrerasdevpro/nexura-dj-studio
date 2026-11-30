@@ -31,7 +31,7 @@ import { splitListPath } from './library/crate-tree.js';
 import { treeFiles } from './library/folder-crates.js';
 import { readFileMarkers, parseCrate, id3Size } from './library/filemarkers.js';
 import { normalize, dominantBpm } from './audio/grid.js';
-import { findAttack } from './audio/attack.js';
+import { findAttack, findKickAttack, gridOffset, gridOffsetBad } from './audio/attack.js';
 import { planFxRouting } from './audio/fx-routing.js';
 import { parseRequest, planSet } from './ai/prompt.js';
 import { WaveDetail } from './ui/waveform.js';
@@ -53,7 +53,7 @@ const DEFAULTS = {
   // latency (rc.10): low = Baja · normal = Equilibrada (por defecto) · safe = Segura (live/load-core.js → LATENCY)
   // liveMode: modo «sesión en directo» (auto = Automático, on = Siempre activado, off = Desactivado)
   outputMode: 'auto', masterDevice: '', cueDevice: '', latency: 'normal', liveMode: 'auto',
-  pitchRange: 0.08, keylockDefault: false, quantize: true, cueLoops: true, aiAutoCues: true, aiEnergyMode: 'keep', automixBars: 16, autoplay: { ...AUTOPLAY_DEFAULTS }, ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: '', syncPhase: true, autoGain: true,
+  pitchRange: 0.08, keylockDefault: false, quantize: true, cueLoops: true, aiAutoCues: true, aiEnergyMode: 'keep', automixBars: 16, autoplay: { ...AUTOPLAY_DEFAULTS }, ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: '', syncPhase: true, syncAlign: 'bar', waveOffsetMs: 0, autoGain: true,
   minBpm: 85, maxBpm: 175, motorStart: 4, motorStop: 4, jogSensitivity: 1,
   invertPitch: false, mc4000PhonesMidi: false, midiProfiles: {}, xfCurve: 'smooth', waveZoom: 6, waveZoomLink: true, waveZoomDecks: null, perfMode: false,
   historyAfter: 30, slipRelease: 0,
@@ -855,6 +855,44 @@ class App extends Emitter {
     if (buf.numberOfChannels > 1) chs.push(buf.getChannelData(1));
     return findAttack(chs, buf.sampleRate, t, win);
   }
+  // fran7: el ataque del bombo más cercano a t (± win s) — con Q, el cue va al bombo aunque el grid esté desplazado
+  kickNear(d, t, win) {
+    const buf = d.track && !d.isYT ? this.bufferCache.get(d.track.id) : null;
+    if (!buf) return null;
+    const chs = [buf.getChannelData(0)];
+    if (buf.numberOfChannels > 1) chs.push(buf.getChannelData(1));
+    return findKickAttack(chs, buf.sampleRate, t, win);
+  }
+  // fran7 · Grid desplazado: al cargar una pista con BPM, se mira en 32 beats repartidos por el tema dónde caen los
+  // bombos respecto a las líneas. Si casi todos caen a la misma distancia y pasa de 20 ms, aviso en el deck con
+  // «Corregir» (mueve el grid entero, se puede deshacer y queda como manual). No se repite para la misma pista
+  // en la sesión si el DJ lo cierra. → el resultado de gridOffset (o null)
+  checkGridOffset(d) {
+    const t = d.track;
+    if (!t || d.isYT || !d.bpm || this.settings.gridOffsetCheck === false) return null;
+    const buf = this.bufferCache.get(t.id);
+    if (!buf) return null;
+    const chs = [buf.getChannelData(0)];
+    if (buf.numberOfChannels > 1) chs.push(buf.getChannelData(1));
+    const dur = buf.duration, n0 = Math.ceil(d.beatAt(dur * 0.1)), n1 = Math.floor(d.beatAt(dur * 0.9));
+    if (!(n1 - n0 > 32)) return null;
+    const beats = []; for (let i = 0; i < 32; i++) beats.push(d.beatTime(Math.round(n0 + (n1 - n0) * (i + 0.5) / 32)));
+    const r = gridOffset(chs, buf.sampleRate, beats, d.beatLen);
+    const bad = gridOffsetBad(r);
+    this.gridOffsetOf = this.gridOffsetOf || new Map();
+    this.gridOffsetOf.set(t.id, r);
+    if (bad && !(this._gridOffsetDismissed || new Set()).has(t.id)) {
+      this.deckUIs?.[d.idx]?.showGridOffset({
+        ms: r.ms,
+        fix: () => {
+          if (d.track !== t) return;
+          if (d.shiftWholeGrid(r.ms / 1000)) toast(`Grid movido ${r.ms > 0 ? '+' : '−'}${Math.abs(r.ms)} ms al bombo (Deshacer: ↶ del grid)`, 'ok', 4000, { label: 'Deshacer', fn: () => d.undoGrid() });
+        },
+        dismiss: () => { (this._gridOffsetDismissed = this._gridOffsetDismissed || new Set()).add(t.id); }
+      });
+    }
+    return r;
+  }
 
   // «Volver al análisis» (modo Editar grid): el grid que calculó la app. Si se guardó al editarlo (gridAuto), se
   // recupera al momento; si no (pistas editadas antes de rc.9), se vuelve a calcular el grid con el audio del deck
@@ -960,6 +998,8 @@ class App extends Emitter {
       if (!auto && !d.playing && d.time < 0.05 && !d.cuePoint) this.toFirstCue(d);
       if (!auto && !d.sync) this.syncOnLoad(d);
       if (d.sync) d.syncNow(true);
+      // fran7: ¿grid desplazado respecto a los bombos? (aviso con «Corregir»; nunca con Automix / Autoplay)
+      if (!auto) setTimeout(() => { if (d.track === t) { try { this.checkGridOffset(d); } catch (e) { console.warn('grid', e); } } }, 400);
     }
     // pista ya analizada con cues automáticos de la versión anterior (sin sentido): se recalculan al cargarla
     // (solo los automáticos; con la biblioteca protegida no se cambia nada)

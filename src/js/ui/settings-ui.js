@@ -181,8 +181,12 @@ export class SettingsUI {
     sel.id = 'set-latency';
     const pending = app.engine.latency !== cur;
     const state = el('small', { id: 'set-latency-real', class: 'lat-real' }, `${pending ? `Pendiente de aplicar (ahora ${LATENCY[app.engine.latency]?.label || '?'})` : 'Aplicada'} · latencia real medida: ${realLatencyMs(ctx)} ms (base ${Math.round((ctx.baseLatency || 0) * 10000) / 10} + salida ${Math.round((ctx.outputLatency || 0) * 10000) / 10})`);
+    // fran7: ajuste fino del retardo de la onda para tarjetas que dan una latencia que no es la real
+    const off = Object.assign(this.number('waveOffsetMs', -150, 150, 1), { id: 'set-wave-offset' });
+    if (off.value === '' || off.value === 'undefined') off.value = '0';
     return [this.row('Latencia', el('div', { class: 'set-inline lat-box' }, sel, state),
-      'Tiempo entre que tocas un control y lo oyes. Baja: lo más rápido que permite el equipo, para scratch. Equilibrada: un poco de margen, sin que se note al pinchar. Segura: ~45 ms, para que un equipo lento no corte el audio con dos decks y análisis a la vez. Si el medidor «CPU» de la barra superior marca cortes, sube a Segura. Al cambiarla se vuelve a montar el audio (1-2 s): los temas quedan en su sitio, en pausa; con música sonando se espera a que la pares')];
+      'Tiempo entre que tocas un control y lo oyes. Baja: lo más rápido que permite el equipo, para scratch. Equilibrada: un poco de margen, sin que se note al pinchar. Segura: ~45 ms, para que un equipo lento no corte el audio con dos decks y análisis a la vez. Si el medidor «CPU» de la barra superior marca cortes, sube a Segura. Al cambiarla se vuelve a montar el audio (1-2 s): los temas quedan en su sitio, en pausa; con música sonando se espera a que la pares'),
+    this.row('Desfase de la onda (ms)', off, `La onda y el cabezal ya se dibujan con el retraso real de la salida (${realLatencyMs(ctx)} ms ahora), para que lo que ves sea lo que suena. Si con tu tarjeta la onda sigue yendo por delante del sonido, sube este valor; si va por detrás, bájalo (negativo). 0 = sin ajuste`)];
   }
   // Carpeta de grabación: la de siempre o la elegida con «Cambiar…» (también en la franja de grabación)
   recDirRows() {
@@ -305,6 +309,7 @@ export class SettingsUI {
       this.row('Stem Slip', select({ mute: 'Silenciar el stem mientras se mantiene', loop: 'Repetir el stem en loop mientras se mantiene' }, s.stemSlipMode || 'mute', (v) => app.setSetting('stemSlipMode', v)), 'Modo de pads Stems con SLIP activado (o acciones MIDI «Stem Slip»): al soltar, el stem vuelve en su sitio'),
       this.row('Beats del loop de Stem Slip', select({ 0.25: '1/4', 0.5: '1/2', 1: '1', 2: '2' }, String(s.stemSlipBeats || 1), (v) => app.setSetting('stemSlipBeats', Number(v)))),
       this.row('Sync con alineación de fase', this.toggle('syncPhase'), 'Al pulsar SYNC, además del BPM se alinean los beats con los del deck maestro (MASTER) y se mantienen alineados'),
+      this.row('Sync: alinear', Object.assign(select({ bar: 'El compás (el «1» con el «1») · recomendado', beat: 'Solo el beat más cercano' }, s.syncAlign === 'beat' ? 'beat' : 'bar', (v) => app.setSetting('syncAlign', v)), { id: 'set-sync-align' }), 'Compás: al pulsar SYNC, al darle a play con SYNC o al saltar a un cue sonando, el primer tiempo del compás de este tema cae en el primero del maestro (como mezclar a compás). Beat: solo el beat más cercano, aunque el «1» de uno caiga en el «3» del otro'),
       this.row('Zoom de la forma de onda', Object.assign(select({ linked: 'Igual en todos los decks (recomendado)', deck: 'Independiente por deck' }, s.waveZoomLink === false ? 'deck' : 'linked', (v) => app.setSetting('waveZoomLink', v === 'linked')), { id: 'set-wave-zoom' }),
         'Con +/− junto a la onda, la rueda del ratón sobre ella o las teclas + y −. Independiente: la rueda cambia la onda que tocas; los botones y el teclado, la del último deck que has tocado'),
       this.row('Posición del cabezal', Object.assign(select({ left: 'Izquierda (25 %)', third: 'Un tercio (33 %)', center: 'Centro (50 %)' }, s.playheadPos || 'left', (v) => app.setSetting('playheadPos', v)), { id: 'set-playhead' }),

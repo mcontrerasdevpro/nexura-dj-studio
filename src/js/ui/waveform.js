@@ -6,25 +6,56 @@ import { TC } from './theme.js';
 import { WaveGesture } from './jog-gesture.js';
 
 const SEC_COLORS = { intro: CUE_COLORS[4], drop: '#ff3b47', break: '#a35bff', outro: '#ffa31a' };
+// fran7: agarre de los marcadores de cue (línea ±7 px; etiqueta con el número de 18×16 px abajo) y su tooltip
+export const CUE_GRAB_PX = 7;
+const CUE_TAG = { w: 18, h: 16 };
+export const CUE_TIP = 'Arrastra para mover el cue (con Q se pega al beat o al bombo; con Mayús, libre)';
 // Ajuste «Posición del cabezal»: fracción del ancho de la onda de detalle donde se dibuja lo que suena
 // (más a la izquierda = se ve más de lo que viene)
 export const PLAYHEAD_POS = { left: 0.25, third: 1 / 3, center: 0.5 };
 export const playheadFrac = (app) => PLAYHEAD_POS[app?.settings?.playheadPos] ?? PLAYHEAD_POS.left;
 // Colores de frecuencias (graves rojo, medios verde, agudos azul): se conservan en todos los temas
 // colores-ok: C_HIGH es el color de los agudos de la forma de onda
-const C_LOW = [235, 45, 40], C_MID = [60, 205, 70], C_HIGH = [45, 110, 255];
+// fran7: los graves se separan en BOMBO (golpe corto: rojo anaranjado vivo) y BAJO continuo (la línea de bajo entre
+// bombos: violeta oscuro, que no compite con el golpe). Con un bajo gordo, antes todo era el mismo rojo y no se
+// veía dónde estaba el bombo.
+const C_KICK = [255, 72, 36], C_BASS = [150, 44, 178], C_MID = [60, 205, 70], C_HIGH = [45, 110, 255];
+export const WAVE_COLORS = { kick: C_KICK, bass: C_BASS, mid: C_MID, high: C_HIGH };
+
+// Graves de cada bloque separados en golpe (bombo) y sostenido (bajo). La envolvente de graves (< 220 Hz, máximo de
+// cada bloque de ~6,7 ms) se alisa a 3 bloques (quita el rizado de una nota de 40-60 Hz) y su «suelo» en ±60 ms es lo
+// sostenido: el bajo que sigue sonando entre golpes. Lo que sobresale del suelo es el golpe. Sin DOM (lo usan las
+// pruebas). → { kick: Float32Array, bass: Float32Array } (0..255)
+export function splitLows(wave) {
+  const d = wave.data, n = d.length / 4, W = Math.max(2, Math.round(0.06 * (wave.rate || 150)));
+  const sm = new Float32Array(n), floor = new Float32Array(n), kick = new Float32Array(n), bass = new Float32Array(n);
+  for (let i = 0; i < n; i++) sm[i] = Math.max(d[Math.max(0, i - 1) * 4 + 1], d[i * 4 + 1], d[Math.min(n - 1, i + 1) * 4 + 1]);
+  // mínimo en ventana deslizante (cola monótona): O(n)
+  const q = new Int32Array(n); let h = 0, t = 0;
+  for (let i = 0; i < n + W; i++) {
+    if (i < n) { while (t > h && sm[q[t - 1]] >= sm[i]) t--; q[t++] = i; }
+    const c = i - W;
+    if (c >= 0) { while (q[h] < c - W) h++; floor[c] = sm[q[h]]; }
+  }
+  for (let i = 0; i < n; i++) { const l = d[i * 4 + 1]; bass[i] = Math.min(l, floor[i]); kick[i] = Math.max(0, sm[i] - floor[i]); }
+  return { kick, bass };
+}
 
 // Precalcula un color por bloque de la forma de onda
 export function colorize(wave) {
   if (wave.colors) return wave.colors;
   const d = wave.data, n = d.length / 4;
   const colors = new Array(n);
+  const { kick, bass } = splitLows(wave);
   for (let i = 0; i < n; i++) {
-    const l = d[i * 4 + 1] + 1, m = d[i * 4 + 2] * 0.9 + 1, h = d[i * 4 + 3] * 0.8 + 1;
-    const s = l + m + h;
-    const r = (l * C_LOW[0] + m * C_MID[0] + h * C_HIGH[0]) / s;
-    const g = (l * C_LOW[1] + m * C_MID[1] + h * C_HIGH[1]) / s;
-    const b = (l * C_LOW[2] + m * C_MID[2] + h * C_HIGH[2]) / s;
+    // pesos al cuadrado: manda la banda que más suena (colores vivos, no un gris de todas mezcladas); en el golpe
+    // manda el bombo (se le resta al bajo lo que sobresale)
+    const sq = (v) => v * v + 1;
+    const k = sq(kick[i] * 1.6), l = sq(Math.max(0, bass[i] - 0.6 * kick[i]) * 1.1), m = sq(d[i * 4 + 2] * 0.8), h = sq(d[i * 4 + 3] * 0.7);
+    const s = k + l + m + h;
+    const r = (k * C_KICK[0] + l * C_BASS[0] + m * C_MID[0] + h * C_HIGH[0]) / s;
+    const g = (k * C_KICK[1] + l * C_BASS[1] + m * C_MID[1] + h * C_HIGH[1]) / s;
+    const b = (k * C_KICK[2] + l * C_BASS[2] + m * C_MID[2] + h * C_HIGH[2]) / s;
     colors[i] = `rgb(${r | 0},${g | 0},${b | 0})`;
   }
   wave.colors = colors;
@@ -184,20 +215,27 @@ export class WaveDetail {
     this.bind();
   }
   setWave(w) { this.wave = w; if (w) colorize(w); this.dirty = true; }
-  // Hot cue bajo el puntero (su línea ±4 px o su etiqueta con el número, abajo); -1 si no hay
+  // Hot cue bajo el puntero; -1 si no hay. fran7: se agarra por la línea (±7 px: antes ±4, y sonando el cue se
+  // mueve ~100 px/s bajo el ratón) o por su etiqueta con el número (abajo, CUE_TAG px) en todas las vistas
   cueAt(clientX, clientY) {
     const d = this.deck, m = this._map;
-    if (!d.track || !m || !d.track.cues) return -1;
+    if (!d.track || !m || !d.track.cues || d.isYT) return -1;
     const r = this.c.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+    if (x < -2 || y < -2 || x > r.width + 2 || y > r.height + 2) return -1;
     let best = -1, bd = 1e9;
     d.track.cues.forEach((c, i) => {
       if (!c) return;
       const cx = (c.t - m.t0) * m.pxPerSec;
-      const onLabel = y >= m.h - 16 && x >= cx - 2 && x <= cx + 18;
+      const onLabel = y >= m.h - CUE_TAG.h - 4 && x >= cx - 3 && x <= cx + CUE_TAG.w + 3;
       const dist = Math.abs(x - cx);
-      if ((dist <= 4 || onLabel) && dist < bd) { bd = dist; best = i; }
+      if ((dist <= CUE_GRAB_PX || onLabel) && dist < bd) { bd = dist; best = i; }
     });
     return best;
+  }
+  // cursor de mover y tooltip sobre un cue (también si el ratón está quieto y el cue llega debajo al sonar)
+  hoverCue(clientX, clientY) {
+    const over = !!this.deck.track && !this.deck.gridEditing && clientX != null && this.cueAt(clientX, clientY) >= 0;
+    if (over !== this._overCue) { this._overCue = over; this.c.classList.toggle('cue-hover', over); this.c.title = over ? CUE_TIP : ''; }
   }
   setZoom(z) { const v = clamp(z, 1.5, 40); if (v !== this.zoom) { this.zoom = v; this.dirty = true; } }
   bind() {
@@ -234,11 +272,12 @@ export class WaveDetail {
       gridDrag = !!this.deck.gridEditing && this.deck.gridDragStart();
       if (!gridDrag) g.press(e.clientX);
     });
+    this.c.addEventListener('pointerleave', () => { this._ptr = null; this.hoverCue(null, null); });
     this.c.addEventListener('pointermove', (e) => {
       if (!dragging) {
-        // sobre un marcador: cursor de mover
-        const over = this.deck.track && !this.deck.isYT && !this.deck.gridEditing && this.cueAt(e.clientX, e.clientY) >= 0;
-        if (over !== this._overCue) { this._overCue = over; this.c.classList.toggle('cue-hover', over); this.c.title = over ? 'Arrastra para mover el cue (con Q se pega al beat; con Mayús, libre)' : ''; }
+        // sobre un marcador: cursor de mover (se vuelve a mirar en cada frame con el ratón quieto: ver draw)
+        this._ptr = { x: e.clientX, y: e.clientY };
+        this.hoverCue(e.clientX, e.clientY);
         return;
       }
       if (this.deck.isYT) return ytSeek(e, false);
@@ -255,7 +294,7 @@ export class WaveDetail {
       if (!dragging) return;
       dragging = false;
       if (this.deck.isYT) { if (e.type === 'pointerup' && e.clientX !== lastX) ytSeek(e, true); return; }
-      if (cueDrag) { cueDrag = null; this.c.classList.remove('cue-dragging'); this.deck.cueDragEnd(); return; }
+      if (cueDrag) { cueDrag = null; this.c.classList.remove('cue-dragging'); this.deck.cueDragEnd(); this.dirty = true; return; }
       if (gridDrag) { gridDrag = false; this.deck.gridDragEnd(); return; }
       g.release();
     };
@@ -285,14 +324,15 @@ export class WaveDetail {
     if (diag) diag.waveSeen();
     const d = this.deck;
     const { w, h } = canvasSize(this.c), dpr = window.devicePixelRatio || 1;
-    const t = d.time;
+    // fran7: lo que sale por el altavoz ahora (con la latencia de salida y la del key lock), no lo que se acaba de procesar
+    const t = d.visualTime;
     // sin cambios desde el último frame (deck parado, nada tocado): no se redibuja; el tema entra en la clave
     const blink = d.duration - t < 30 && d.playing ? Math.floor(performance.now() / 400) % 2 : 0;
     const ph = playheadFrac(this.app);
     const ts = tempoScale(d);
     // marcas de beat del otro deck (el maestro o el que suena): se mueven aunque este deck esté parado
     const ref = d.track && !d.isYT && d.bpm ? phaseRef(this.app, d) : null;
-    const refKey = ref ? `${ref.idx}|${Math.round(ref.time * (w / this.zoom / tempoScale(ref)) * dpr)}` : '';
+    const refKey = ref ? `${ref.idx}|${Math.round(ref.visualTime * (w / this.zoom / tempoScale(ref)) * dpr)}` : '';
     const key = `${w}|${h}|${dpr}|${this.zoom}|${ts}|${ph}|${Math.round(t * (w / this.zoom / ts) * dpr)}|${refKey}|${this.app.waveLayout}|${blink}|${this.wave ? 1 : 0}|${TC['wave-bg']}|${DECK_COLORS[d.idx]}`;
     if (!this.dirty && key === this.lastKey) return;
     this.dirty = false; this.lastKey = key;
@@ -314,6 +354,7 @@ export class WaveDetail {
     const t0 = t - phx / pxPerSec;
     const xOf = (tt) => (tt - t0) * pxPerSec;
     this._map = { t0, pxPerSec, h }; // para arrastrar los marcadores de los cues
+    if (this._ptr && d.playing) this.hoverCue(this._ptr.x, this._ptr.y); // el cue llega bajo el ratón quieto
 
     // forma de onda: mosaicos pre-dibujados (en la vista superior cada deck con su color identificativo;
     // en la vista «en deck», la coloración espectral real low/mid/high); lo ya reproducido, atenuado
@@ -373,7 +414,7 @@ export class WaveDetail {
     // comparación de fase: los beats del otro deck como triángulos de su color en los bordes. Si los dos temas
     // van en fase, cada triángulo cae sobre una línea del grid de este deck (y sus bombos coinciden)
     if (ref && d.bpm) {
-      const rt = ref.time, rs = Math.max(0.05, Math.abs(ref.speed || ref.tempo || 1));
+      const rt = ref.visualTime, rs = Math.max(0.05, Math.abs(ref.speed || ref.tempo || 1));
       const realPx = w / this.zoom;                 // px por segundo real
       const span = (w / realPx) * rs;               // segundos de la pista del otro deck que caben
       const r0 = Math.floor(ref.beatAt(rt - (phx / realPx) * rs)), r1 = Math.ceil(ref.beatAt(rt + span));
@@ -460,11 +501,15 @@ export class WaveDetail {
         }
       }
       if (x < -20 || x > w + 20) return;
+      // fran7: etiqueta más grande (se agarra por ella) con el número del PAD que dispara este cue; el que se
+      // arrastra, con borde blanco
+      const dragged = d._cueDrag && d._cueDrag.n === i;
       ctx.fillStyle = c.color;
-      ctx.fillRect(Math.round(x), 0, 2, h);
-      ctx.fillRect(Math.round(x), h - 14, 16, 14);
-      ctx.fillStyle = '#000'; ctx.font = '700 10px Inter, sans-serif'; ctx.textAlign = 'left';
-      ctx.fillText(String(i + 1), Math.round(x) + 5, h - 3);
+      ctx.fillRect(Math.round(x), 0, dragged ? 3 : 2, h);
+      ctx.fillRect(Math.round(x), h - CUE_TAG.h, CUE_TAG.w, CUE_TAG.h);
+      if (dragged) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(Math.round(x) + 0.75, h - CUE_TAG.h + 0.75, CUE_TAG.w - 1.5, CUE_TAG.h - 1.5); ctx.lineWidth = 1; }
+      ctx.fillStyle = '#000'; ctx.font = '700 11px Inter, sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(String(i + 1), Math.round(x) + 5, h - 4);
     });
     // Cue Loops del modo de pads Cue Loop: franja y marca superior «L1…L8»
     (d.track.cueLoops || []).forEach((c, i) => {
@@ -511,7 +556,7 @@ export class WaveOverview {
       if (cueDrag) { this.deck.cueDragTo(tAt(e) + cueDrag.off, e.shiftKey); return; }
       if (e.buttons & 1) { this.seekFrom(e); return; }
       const over = this.cueAt(e.clientX) >= 0;
-      if (over !== this._overCue) { this._overCue = over; canvas.classList.toggle('cue-hover', over); canvas.title = over ? 'Arrastra para mover el cue (con Q se pega al beat; con Mayús, libre)' : ''; }
+      if (over !== this._overCue) { this._overCue = over; canvas.classList.toggle('cue-hover', over); canvas.title = over ? CUE_TIP : ''; }
     });
     const end = () => { if (!cueDrag) return; cueDrag = null; canvas.classList.remove('cue-dragging'); this.deck.cueDragEnd(); };
     canvas.addEventListener('pointerup', end);
@@ -521,7 +566,7 @@ export class WaveOverview {
     const d = this.deck;
     if (!d.track || d.isYT || !d.duration || !d.track.cues) return -1;
     const r = this.c.getBoundingClientRect(), x = clientX - r.left;
-    let best = -1, bd = 5;
+    let best = -1, bd = CUE_GRAB_PX; // fran7: ±7 px (antes ±5)
     d.track.cues.forEach((c, i) => { if (!c) return; const dist = Math.abs(x - (c.t / d.duration) * r.width - 1); if (dist <= bd) { bd = dist; best = i; } });
     return best;
   }
@@ -563,8 +608,9 @@ export class WaveOverview {
     const d = this.deck;
     const { w, h } = canvasSize(this.c), dpr = window.devicePixelRatio || 1;
     // el cursor se mueve menos de un píxel en casi todos los frames: solo se redibuja si cambia algo
-    const blink = d.duration - d.time < 30 && d.playing ? Math.floor(performance.now() / 400) % 2 : 0;
-    const key = `${w}|${h}|${dpr}|${d.duration ? Math.round(d.time / d.duration * w * dpr) : 0}|${blink}|${this.wave ? 1 : 0}|${TC['overview-bg']}`;
+    const vt = d.visualTime;
+    const blink = d.duration - vt < 30 && d.playing ? Math.floor(performance.now() / 400) % 2 : 0;
+    const key = `${w}|${h}|${dpr}|${d.duration ? Math.round(vt / d.duration * w * dpr) : 0}|${blink}|${this.wave ? 1 : 0}|${TC['overview-bg']}`;
     if (!this.dirty && key === this.lastKey) return;
     this.dirty = false; this.lastKey = key;
     const { ctx } = fitCanvas(this.c);
@@ -579,7 +625,7 @@ export class WaveOverview {
       ctx.fillStyle = TC['overview-empty'];
       ctx.fillRect(0, h / 2 - 3, w, 6);
     }
-    const px = (d.time / d.duration) * w;
+    const px = (vt / d.duration) * w;
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(0, 0, px, h);
     // marcadores
@@ -601,7 +647,7 @@ export class WaveOverview {
       ctx.beginPath(); ctx.moveTo(x - 4, 0); ctx.lineTo(x + 4, 0); ctx.lineTo(x, 6); ctx.fill();
     }
     // aviso de final de pista (últimos 30 s)
-    const remain = d.duration - d.time;
+    const remain = d.duration - vt;
     ctx.fillStyle = remain < 30 && d.playing && Math.floor(performance.now() / 400) % 2 ? '#f04848' : '#ffffff';
     ctx.fillRect(px - 1, 0, 2, h);
   }

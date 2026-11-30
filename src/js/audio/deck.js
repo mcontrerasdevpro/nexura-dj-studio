@@ -22,9 +22,12 @@ const SEC_PER_REV = 60 / 33.333; // un giro de plato = 1,8 s de audio a 33⅓ rp
 const BEND_START = 0.01, BEND_RAMP_MS = 1500; // pitch bend: ±1 % al pulsar, hasta el máximo en 1,5 s
 export const PITCH_FINE = 0.01;               // BPM por pulsación del pitch fino
 export const ATTACK_WIN = 0.03;               // con Q, un cue se pega al golpe si está a menos de 30 ms de la línea
+export const KICK_WIN_BEATS = 0.25;           // fran7: y a un bombo si está a menos de ¼ de beat
+export const DISPLAY_LAG = 0.0167;            // fran7: un fotograma (60 Hz) entre dibujar la onda y verla
 const YT_SYNC_MSG = 'SYNC no está disponible con vídeos de YouTube: el reproductor oficial no permite ajustar el tempo ni la fase con precisión. Iguala el tempo con el pitch.';
-const frac = (x) => ((x % 1) + 1) % 1;
-const wrapHalf = (x) => (x > 0.5 ? x - 1 : x < -0.5 ? x + 1 : x);
+// posición dentro de un periodo P (beats; 1 = fase del beat, 4 = posición en el compás) y diferencia llevada a ±P/2
+const fracP = (x, P) => ((x % P) + P) % P;
+const wrapP = (x, P) => { const v = fracP(x + P / 2, P) - P / 2; return Math.abs(v + P / 2) < 1e-9 ? P / 2 : v; };
 
 export class Deck extends Emitter {
   constructor(app, idx) {
@@ -102,7 +105,10 @@ export class Deck extends Emitter {
 
   onWorklet(m) {
     // f = muestra de audio del informe (para comparar decks en el mismo instante); lat = retardo del key lock
-    if (m.t === 's') { this.st = { pos: m.pos / this.sr, sp: m.sp, at: performance.now(), f: m.f, lat: m.lat || 0 }; }
+    // sq (fran7): número del último salto que ha hecho el worklet. Un informe de antes de un salto pedido (llega
+    // 1-6 ms tarde) traería la posición vieja: se ignora y se sigue con la estimada. Antes, tras realinear la fase,
+    // ese informe viejo volvía a dar el error de antes y el sync podía saltar otra vez (o guardar un desfase falso).
+    if (m.t === 's') { if (m.sq != null && m.sq < (this._seekSeq || 0)) return; this.st = { pos: m.pos / this.sr, sp: m.sp, at: performance.now(), f: m.f, lat: m.lat || 0 }; }
     else if (m.t === 'ended') { this.playing = false; this.emit('state'); }
     // rc.10: tiempo de proceso del worklet (medidor de carga, live/load-core.js)
     else if (m.t === 'load') this.app.loadMeter?.deckReport(this.idx, m.busy, m.audio);
@@ -116,6 +122,22 @@ export class Deck extends Emitter {
     return clamp(this.st.pos + this.st.sp * Math.min(dt, 0.05), 0, this.duration);
   }
   get speed() { return this.isYT ? (this.playing ? this.tempo : 0) : this.st.sp; }
+  // fran7 · Posición que sale por el altavoz cuando el fotograma que se dibuja llega a la pantalla (la que se
+  // dibuja en la onda). `time` es lo que acaba de procesar el worklet; eso suena baseLatency + outputLatency después
+  // (20-65 ms según la tarjeta y el ajuste «Latencia») y, con key lock, su retardo medio; el fotograma se ve ~1
+  // refresco después de dibujarlo (DISPLAY_LAG). Antes la onda dibujaba `time`: con lo que suena no cuadraba.
+  // Ajustes → Audio → «Desfase de la onda (ms)» suma un ajuste manual (tarjetas o pantallas que mienten).
+  outputLag() {
+    const ctx = this.engine.ctx, s = this.app.settings;
+    const dev = ((ctx && ctx.baseLatency) || 0) + ((ctx && ctx.outputLatency) || 0);
+    return dev - DISPLAY_LAG + (Number(s.waveOffsetMs) || 0) / 1000;
+  }
+  get visualTime() {
+    const t = this.time;
+    if (this.isYT || !this.st.sp) return t;
+    const sr = (this.engine.ctx && this.engine.ctx.sampleRate) || this.sr;
+    return clamp(t - this.st.sp * (this.outputLag() + (this.st.lat || 0) / sr), 0, this.duration);
+  }
   // BPM en la posición actual (con beatgrid de marcas puede variar a lo largo de la pista)
   get bpm() {
     const t = this.track; if (!t || !t.bpm) return 0;
@@ -350,12 +372,13 @@ export class Deck extends Emitter {
     if (!this.track) return;
     t = clamp(t, 0, Math.max(0, this.duration - 0.01));
     if (this.isYT) this.yt.seek(t);
-    else this.send({ t: 'seek', v: t * this.sr, xf });
+    else this.send({ t: 'seek', v: t * this.sr, xf, sq: this.nextSeekSeq() });
     // posición conocida desde ya (hasta el próximo informe del worklet): sin muestra de audio de referencia
     this.st = { pos: t, sp: this.st.sp, at: performance.now(), f: undefined, lat: this.st.lat || 0 };
     if (!keepSlip) this.emit('seek');
   }
-  // salto manteniendo la fase: con SYNC, la del maestro; si no, la del beat actual si la cuantización está activa
+  nextSeekSeq() { this._seekSeq = (this._seekSeq || 0) + 1; return this._seekSeq; }
+  // salto manteniendo la fase: con SYNC, la del maestro (y su compás); si no, la del beat actual con Q
   jumpTo(t) {
     const m = this.sync && this.playing ? this.syncMaster : null;
     if (m && this.bpm && !this.isYT) t = this.phaseTarget(t, m);
@@ -484,6 +507,11 @@ export class Deck extends Emitter {
     this.emit('state');
   }
   get hasPhaseOffset() { return this.sync && Math.abs(this.phaseOffset || 0) > 0.004; }
+  // fran7 · «Sync: alinear compás» (por defecto) o «alinear beat» (como hasta rc.11). Con compás, al pulsar SYNC,
+  // al dar play con SYNC, con «Realinear fase» y al saltar a un cue sonando con SYNC, el «1» de este tema cae en el
+  // «1» del maestro (no solo el beat más cercano: antes el 1 de uno podía quedar en el 3 del otro). La corrección
+  // continua sigue siendo por beat, para no deshacer un beat jump que el DJ haga a propósito.
+  get alignBars() { return this.app.settings.syncAlign !== 'beat'; }
   // Iguala el tempo con el del maestro (con ×½ / ×2 si el BPM es muy distinto) y, con `phase`, alinea la fase
   syncNow(phase = false) {
     const m = this.syncMaster;
@@ -492,7 +520,7 @@ export class Deck extends Emitter {
     for (const f of [0.5, 2]) if (Math.abs(target * f - 1) < Math.abs(target - 1)) { target *= f; k = f; }
     this.syncMult = k;
     this.setTempo(target);
-    if (phase && this.app.settings.syncPhase !== false) this.alignPhase(m);
+    if (phase && this.app.settings.syncPhase !== false) this.alignPhase(m, this.alignBars);
   }
   // Posición que se oye (s de pista) en la muestra de audio F: el informe del worklet extrapolado hasta F,
   // menos el retardo del key lock. Sin muestra de referencia (justo tras un salto), por el reloj.
@@ -504,31 +532,38 @@ export class Deck extends Emitter {
   // Error de fase respecto al maestro en segundos de esta pista (> 0: este deck va por detrás), comparando
   // los dos decks en el mismo instante de audio. Descuenta el desfase elegido por el DJ (`phaseOffset`) salvo
   // con `raw` (fase real, para el medidor y para guardar un desfase nuevo).
-  phaseBeats(m = this.syncMaster, k = this.syncMult || 1) {
+  // P = 1: fase del beat (±½ beat); P = 4: posición en el compás (±2 beats)
+  phaseBeats(m = this.syncMaster, k = this.syncMult || 1, P = 1) {
     const F = this.st.f != null && m.st.f != null ? Math.max(this.st.f, m.st.f) : null;
     const me = this.audibleAt(F), mt = m.audibleAt(F);
-    return { d: wrapHalf(frac(m.beatAt(mt) * k) - frac(this.beatAt(me))), me };
+    return { d: wrapP(fracP(m.beatAt(mt) * k, P) - fracP(this.beatAt(me), P), P), me };
   }
-  phaseError(m = this.syncMaster, k = this.syncMult || 1, raw = false) {
+  phaseError(m = this.syncMaster, k = this.syncMult || 1, raw = false, P = 1) {
     if (!m || !this.bpm || !m.bpm) return 0;
-    const { d, me } = this.phaseBeats(m, k);
-    const e = raw || !this.sync ? d : wrapHalf(d - (this.phaseOffset || 0));
+    const { d, me } = this.phaseBeats(m, k, P);
+    const e = raw || !this.sync ? d : wrapP(d - (this.phaseOffset || 0), P);
     return e * 60 / (this.hasGridMarkers ? Grid.bpmAt(this.track, me) : this.track.bpm);
   }
-  // Posición a la que saltar (cerca de t) para quedar en fase con el maestro (más el desfase del DJ)
+  // Posición a la que saltar (cerca de t) para quedar en fase con el maestro (más el desfase del DJ); con
+  // «alinear compás», además en el mismo tiempo del compás (el cue cae, como mucho, 2 beats antes o después)
   phaseTarget(t, m = this.syncMaster) {
+    const P = this.alignBars ? 4 : 1;
     const F = this.st.f != null && m.st.f != null ? Math.max(this.st.f, m.st.f) : null;
-    const want = frac(m.beatAt(m.audibleAt(F)) * (this.syncMult || 1) - (this.phaseOffset || 0));
+    const want = fracP(m.beatAt(m.audibleAt(F)) * (this.syncMult || 1) - (this.phaseOffset || 0), P);
     const lag = (this.st.lat || 0) * Math.abs(this.st.sp || this.tempo) / this.engine.ctx.sampleRate;
     const b = this.beatAt(t - lag);
-    return this.beatTime(Math.round(b - want) + want) + lag;
+    return this.beatTime(Math.round((b - want) / P) * P + want) + lag;
   }
-  // Salto relativo (exacto aunque el worklet lo reciba unos milisegundos después) con fundido si suena
-  alignPhase(m = this.syncMaster) {
+  // Salto relativo (exacto aunque el worklet lo reciba unos milisegundos después) con fundido si suena.
+  // bars: alinear también el compás (al pulsar SYNC o play); si no, solo el beat (corrección continua)
+  alignPhase(m = this.syncMaster, bars = false) {
     if (!m || !this.bpm || this.isYT) return;
-    const e = this.phaseError(m);
+    // fran7: parado no se mueve (se queda en su cue, como lo dejó el DJ): se alinea al darle a play
+    if (!this.playing) { this.syncCorr = 0; this.sendRate(); return; }
+    const e = this.phaseError(m, this.syncMult || 1, false, bars ? 4 : 1);
+    if (bars) this._alignedAt = performance.now();
     if (Math.abs(e) > 0.001) {
-      this.send({ t: 'seekBy', v: e * this.sr, xf: this.playing });
+      this.send({ t: 'seekBy', v: e * this.sr, xf: this.playing, sq: this.nextSeekSeq() });
       this.st = { ...this.st, pos: clamp(this.st.pos + e, 0, this.duration), f: undefined, at: this.st.at };
     }
     this.syncCorr = 0; this.sendRate();
@@ -539,13 +574,21 @@ export class Deck extends Emitter {
   // no corrige; al soltar, la fase que ha dejado el DJ se guarda como su desfase (`phaseOffset`) y el sync la
   // mantiene (no la deshace). Se borra al pulsar SYNC, al cargar otro tema o con «Realinear fase».
   isTouchingPhase(now = performance.now()) { return !!(this.scratching || this.bend !== 0 || now - (this.lastNudgeAt || 0) < 400); }
+  // fran7: ¿se está tocando la fase DESDE `since`? (un nudge/bend soltado antes de `since` no cuenta: su ventana
+  // de 400 ms podía solaparse con el play del otro deck y guardarse como ajuste el error de alinear de ese instante)
+  touchedSince(since, now = performance.now()) { return !!(this.scratching || this.bend !== 0 || (now - (this.lastNudgeAt || 0) < 400 && (this.lastNudgeAt || 0) > since)); }
   syncTick() {
     const m = this.sync && !this.isYT ? this.syncMaster : null;
     if (!m) { if (this.syncCorr) { this.syncCorr = 0; this.sendRate(); } return; }
     this.syncNow(false); // sigue los cambios de tempo del maestro (y los tramos de un grid variable)
     const now = performance.now();
     const touching = this.isTouchingPhase(now) || (m.isTouchingPhase ? m.isTouchingPhase(now) : false);
-    if (touching) this._touchedPhase = true;
+    // fran7: solo cuenta como ajuste del DJ lo que se toca con los DOS sonando. Antes, tocar el plato o la rueda
+    // con este deck parado (preparando el cue) o el bend del maestro sin este deck sonando dejaban la marca puesta y,
+    // al dar play, se guardaba como desfase la fase de antes de alinear: un desfase residual que nadie había elegido
+    const since = Math.max(this.playStartedAt || 0, m.playStartedAt || 0, this._alignedAt || 0);
+    if (touching && this.playing && m.playing && (this.touchedSince(since, now) || (m.touchedSince ? m.touchedSince(since, now) : false))) this._touchedPhase = true;
+    if (!this.playing || !m.playing) this._touchedPhase = false;
     if (!this.playing || !m.playing || touching || this.st.f == null || m.st.f == null) {
       if (this.syncCorr) { this.syncCorr = 0; this.sendRate(); }
       return;
@@ -1086,11 +1129,24 @@ export class Deck extends Emitter {
   // Posición de un cue nuevo: sin Q (o con Mayús/Alt, o con el modificador MIDI «sin cuantizar» pulsado), justo
   // donde está; con Q, el ataque real del golpe más cercano si está a menos de 30 ms de la línea del grid y, si
   // no, la línea. Así un grid desplazado unos ms no impide poner el cue en el golpe
+  // fran7: primero se busca un BOMBO a ±¼ de beat de la línea (con el grid desplazado 30-100 ms, el de rc.9 se
+  // quedaba en la línea mala): si lo hay, el cue va a su ataque; si no, el golpe más claro a < 30 ms; si no, la línea
   cueTime(t = this.time, free = false) {
     if (free || this.freeCueHeld || !this.app.settings.quantize || !this.bpm) return t;
     const line = this.nearestBeat(t);
+    const k = this.app.kickNear ? this.app.kickNear(this, line, this.beatLen * KICK_WIN_BEATS) : null;
+    if (k != null) return k;
     const a = this.app.attackNear ? this.app.attackNear(this, line, ATTACK_WIN) : null;
     return a != null ? a : line;
+  }
+  // Grid de la pista desplazado de forma sistemática (lo mide app.checkGridOffset con el audio): moverlo entero
+  // `sec` segundos (todas las marcas). Un paso de «Deshacer» y queda como manual
+  shiftWholeGrid(sec) {
+    if (!this.track || !this.bpm || !this.gridEditable()) return false;
+    const t = this.track;
+    if (this.hasGridMarkers) this.saveGrid(this.gridMarkers().map(m => ({ t: m.t + sec, bpm: m.bpm })));
+    else this.commitGrid({ firstBeat: this.wrapFirstBeat((t.firstBeat || 0) + sec), bpmLocked: true });
+    return true;
   }
   // modificador «sin cuantizar» (acción MIDI, mantener)
   setFreeCue(on) { this.freeCueHeld = !!on; }

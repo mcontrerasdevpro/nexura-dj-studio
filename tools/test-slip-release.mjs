@@ -29,13 +29,14 @@ function run(releaseS) {
   for (let i = 0; i < 100; i++) block();
   // mayor diferencia entre muestras consecutivas alrededor del retorno
   let jump = 0;
-  for (let i = at - 2; i < at + Math.max(2, releaseS * sr) + 4 && i < all.length; i++) jump = Math.max(jump, Math.abs(all[i + 1] - all[i]));
+  for (let i = at - 2; i < at + Math.max(0.01 * sr, releaseS * sr) + 4 && i < all.length; i++) jump = Math.max(jump, Math.abs(all[i + 1] - all[i]));
   return { jump, pos: p.pos, xf: p.xfN };
 }
+// fran7: sin «retorno del slip» (0 ms) ya no hay corte en seco: el salto lleva el micro-fundido de 5 ms de todos los saltos
 const hard = run(0), soft = run(0.08);
 const step = 2 * Math.PI * 220 / sampleRate; // paso máximo del tono sin cortes ≈ 0,029
-console.log(`salto inmediato: ${hard.jump.toFixed(3)} · retorno de 80 ms: ${soft.jump.toFixed(3)} (pendiente natural del tono ≈ ${step.toFixed(3)})`);
-assert.ok(hard.jump > 0.1, 'sin retorno se espera un corte');
+console.log(`sin retorno (micro-fundido de 5 ms): ${hard.jump.toFixed(3)} · retorno de 80 ms: ${soft.jump.toFixed(3)} (pendiente natural del tono ≈ ${step.toFixed(3)})`);
+assert.ok(hard.jump < step * 2, 'sin retorno: micro-fundido, sin corte en seco');
 assert.ok(soft.jump < step * 1.6, 'con retorno no debe haber corte');
 assert.ok(Math.abs(hard.pos - soft.pos) < 2, 'las dos acaban en la posición sombra');
 assert.equal(soft.xf, 0);

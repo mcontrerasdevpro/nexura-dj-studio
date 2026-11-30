@@ -22,14 +22,14 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 const track = (id, title, bpm, fb, extra = {}) => ({
   id, path: `web:${title}.wav:${bpm}`, source: 'local', title, artist: 'Prueba', album: '', genre: 'House', year: '2026', comment: '', rating: 0,
-  bpm, firstBeat: fb, bpmLocked: false, gridV: 2, key: '', camelot: '8A', duration: 90, size: 1, rmsDb: -10, cues: Array(8).fill(null), loops: Array(8).fill(null),
+  bpm, firstBeat: fb, bpmLocked: false, gridV: 3, key: '', camelot: '8A', duration: 90, size: 1, rmsDb: -10, cues: Array(8).fill(null), loops: Array(8).fill(null),
   cueLoops: Array(8).fill(null), added: Date.now(), plays: 0, lastPlayed: 0, analyzed: true, energy: 6, sections: [], ...extra
 });
 const KICKS = { a: [124, 0.1], b: [128, 0.23], c: [126, 0.15] };
 const seed = () => {
   const cues = Array(8).fill(null);
-  cues[0] = { t: 0.15 + 8 * 60 / 126 * 4 / 4 * 4, color: '#2ec4b6', name: '1 Beat', auto: true, autoV: 4 };
-  cues[2] = { t: 0.15 + 64 * 60 / 126, color: '#ff3b47', name: '3 Principal', auto: true, autoV: 4 };
+  cues[0] = { t: 0.15 + 8 * 60 / 126 * 4 / 4 * 4, color: '#2ec4b6', name: '1 Beat', auto: true, autoV: 5 };
+  cues[2] = { t: 0.15 + 64 * 60 / 126, color: '#ff3b47', name: '3 Principal', auto: true, autoV: 5 };
   const tracks = [track('a', 'Clic 124', 124, 0.1), track('b', 'Clic 128', 128, 0.23), track('c', 'Con cues 126', 126, 0.15, { cues })];
   // biblioteca grande para la memoria por fuente: 217 temas en VOCALES y 120 en MELODIAS
   for (let i = 0; i < 360; i++) tracks.push(track('t' + i, `Tema ${String(i).padStart(3, '0')}`, 118 + (i * 7) % 23 + (i % 10) / 10, 0.1, { artist: 'Artista ' + (i % 37) }));
@@ -246,7 +246,7 @@ app.whenReady().then(async () => {
     check('Borrar y deshacer: el cue vuelve con su nombre', del[2] === null && und[2] && und[2].name === 'Mi drop', { del: del[2], und: und[2] });
 
     // ================================================================ 4 cues nuevos en la interfaz (pads con los nombres)
-    await js(win, `(() => { const A = nexuraApp, t = A.library.get('a'); const cues = Array(8).fill(null); const C = ['#2ec4b6', '#9b5de5', '#ff3b47', '#ff9f1c']; ['1 Beat', '2 Subidón', '3 Principal', '4 Salida'].forEach((n, i) => { cues[i] = { t: 0.1 + [8, 24, 44, 64][i] * 4 * 60 / 124, color: C[i], name: n, auto: true, autoV: 4 }; }); A.library.update('a', { cues }); return true; })()`);
+    await js(win, `(() => { const A = nexuraApp, t = A.library.get('a'); const cues = Array(8).fill(null); const C = ['#2ec4b6', '#9b5de5', '#ff3b47', '#ff9f1c']; ['1 Beat', '2 Subidón', '3 Principal', '4 Salida'].forEach((n, i) => { cues[i] = { t: 0.1 + [8, 24, 44, 64][i] * 4 * 60 / 124, color: C[i], name: n, auto: true, autoV: 5 }; }); A.library.update('a', { cues }); return true; })()`);
     await js(win, `nexuraApp.loadToDeck('a', 1)`); await wait(800);
     const pads = await js(win, `[...document.querySelectorAll('#deck1 .pads .pad .pad-label')].slice(0, 4).map(e => e.textContent)`);
     check('Pads con los 4 cues de DJ: 1 Beat, 2 Subidón, 3 Principal, 4 Salida', Array.isArray(pads) && pads.join('|') === '1 Beat|2 Subidón|3 Principal|4 Salida', pads);

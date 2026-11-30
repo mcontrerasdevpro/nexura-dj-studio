@@ -1613,6 +1613,9 @@ body.view-lib .lib-quick { display: inline-flex; gap: 3px; flex: none; }
 .load-guard small { color: var(--muted); font-size: 11.5px; }
 .load-guard .lg-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .load-guard .lg-close { margin-left: auto; }
+/* fran7: aviso de grid desplazado (más abajo, para no tapar el nombre ni la onda superior) */
+.load-guard.grid-off { top: auto; bottom: 12px; border-color: var(--accent); border-left-color: var(--accent); }
+.load-guard.grid-off b { color: var(--text); }
 /* pitch bend: botones grandes con su rótulo, junto al pitch (vista Mezcla) o al final de CUE/PLAY/SYNC (vista Biblioteca) */
 .bend-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .bend-lbl { font-size: 8.5px; font-weight: 800; letter-spacing: .1em; color: var(--muted); }

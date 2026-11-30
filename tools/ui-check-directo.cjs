@@ -23,7 +23,7 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 const track = (id, title, bpm, extra = {}) => ({
   id, path: `web:${title}.wav:${bpm}`, source: 'local', title, artist: 'Prueba', album: '', genre: 'House', year: '2026', comment: '', rating: 0,
-  bpm, firstBeat: 0.1, bpmLocked: true, gridV: 2, key: 'Am', camelot: '8A', keyTonic: 9, keyMinor: true, keyV: 2, keyLocked: false, duration: 40, size: 1, rmsDb: -10,
+  bpm, firstBeat: 0.1, bpmLocked: true, gridV: 3, key: 'Am', camelot: '8A', keyTonic: 9, keyMinor: true, keyV: 2, keyLocked: false, duration: 40, size: 1, rmsDb: -10,
   cues: Array(8).fill(null), loops: Array(8).fill(null), cueLoops: Array(8).fill(null), added: Date.now(), plays: 0, lastPlayed: 0, analyzed: true, energy: 6, sections: [], ...extra
 });
 const seed = () => [track('a', 'Clic 124', 124), track('b', 'Clic 128', 128), track('c', 'Clic 126', 126)];

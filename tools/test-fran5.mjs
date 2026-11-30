@@ -66,7 +66,7 @@ function makeApp(attack = null) {
   app.decks = [new Deck(app, 0)];
   return app;
 }
-const track = () => ({ id: 'x', source: 'local', bpm: 125, firstBeat: 0.48, grid: null, gridV: 2, bpmLocked: false, analyzed: true, duration: 90, cues: Array(8).fill(null), loops: Array(8).fill(null), cueLoops: [] });
+const track = () => ({ id: 'x', source: 'local', bpm: 125, firstBeat: 0.48, grid: null, gridV: 3, bpmLocked: false, analyzed: true, duration: 90, cues: Array(8).fill(null), loops: Array(8).fill(null), cueLoops: [] });
 const setup = (attack) => { const app = makeApp(attack), d = app.decks[0]; d.track = track(); d.duration = 90; d.sr = SR; d.st = { pos: 20, sp: 0, at: nowMs }; return { app, d }; };
 const bar = 4 * beat, wrapd = (x) => { let v = x % bar; if (v > bar / 2) v -= bar; if (v < -bar / 2) v += bar; return v; };
 
