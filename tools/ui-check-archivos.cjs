@@ -56,7 +56,7 @@ app.getPath = (k) => (k === 'music' ? music : k === 'documents' ? docs : getPath
 let dialogCalls = 0;
 dialog.showOpenDialog = async () => { dialogCalls++; return { canceled: false, filePaths: [recA] }; };
 
-const track = (id, p, title, artist, extra) => ({ id, path: p, source: 'local', title, artist, album: 'Álbum de prueba', genre: 'House', bpm: 124, firstBeat: 0.2, key: '', camelot: '8A', duration: 6, size: 1, cues: Array(8).fill(null), loops: Array(8).fill(null), cueLoops: Array(8).fill(null), added: 1, plays: 0, lastPlayed: 0, analyzed: true, energy: 5, sections: [], gridV: 2, ...extra });
+const track = (id, p, title, artist, extra) => ({ id, path: p, source: 'local', title, artist, album: 'Álbum de prueba', genre: 'House', bpm: 124, firstBeat: 0.2, key: '', camelot: '8A', duration: 6, size: 1, cues: Array(8).fill(null), loops: Array(8).fill(null), cueLoops: Array(8).fill(null), added: 1, plays: 0, lastPlayed: 0, analyzed: true, energy: 5, sections: [], gridV: 3, ...extra });
 const lib = { version: 1, tracks: [track('yaesta', pIn, 'Ya en la biblioteca', 'Artista Conocido')], crates: [{ id: 'k1', name: 'Mi crate', ids: [] }], smart: [], history: [], prepare: [], ytPlaylists: [] };
 const data = path.join(process.env.NEXURA_USER_DATA, 'data');
 fs.mkdirSync(path.join(data, 'waveforms'), { recursive: true });

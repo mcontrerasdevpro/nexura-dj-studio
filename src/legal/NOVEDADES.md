@@ -1,5 +1,36 @@
 # Novedades de Nexura DJ Studio
 
+## 1.0.0-rc.12 · noviembre de 2026
+
+### Mezclar a compás con SYNC: el «1» con el «1»
+- Con **SYNC**, al darle a **play**, al **pulsar SYNC** o al **saltar a un cue** sonando, el **primer tiempo del compás** del tema cae en el **primer tiempo del compás** del maestro. Antes solo se juntaba el beat más cercano y el «1» de un tema podía caer en el «2» o el «3» del otro: los cuatro golpes no cuadraban y había que corregir a mano.
+- La app ahora **detecta el «1» de cada compás** al analizar: dónde vuelve el bombo tras un break, dónde cambia la parte y dónde cambia la nota del bajo. Los temas que ya tenías analizados se recalculan solos al cargarlos (tus grids hechos a mano no se tocan).
+- Si prefieres lo de antes: **Ajustes → Reproducción → «Sync: alinear»** → «Solo el beat más cercano».
+- Arreglado: si tocabas el plato o la rueda con el deck parado, o el bend del otro deck, justo antes de darle a play con SYNC, a veces se quedaba un **pequeño desfase** que nadie había pedido. Ya no.
+
+### Cues automáticos como los pones tú
+- El **1** va al **primer bombo de verdad**. Si el tema empieza sin beat (intro vocal o de melodía), el 1 va **donde entra el beat**, no al segundo 0. Y si hay una intro aparte, un parón y luego entra el tema, el 1 va donde entra el tema.
+- Se numeran **en el orden en que suenan: 1, 2, 3, 4**, sin huecos. El nombre dice qué es (**Beat, Subidón, Principal, Salida**) y el número es **el de su pad**. Si no hay subidón antes del principal, el principal es el **2**, no el 3.
+- En temas sin breaks claros (muchas melodías) pone **como mucho 3** y ninguno dudoso.
+- Los cues automáticos de antes se rehacen solos al cargar el tema; **los tuyos, y los que hayas movido o renombrado, no se tocan**.
+
+### Mover cues: agárralos por la marca o por su número
+- Ahora es **mucho más fácil agarrar un cue** en la onda (en cualquier vista: la de arriba, la del deck y la general): por la **línea** o por la **etiqueta con su número**, también con el tema sonando. El cursor cambia y un aviso te dice «Arrastra para mover el cue».
+- El número que ves en la onda es **el del pad** que lo dispara.
+
+### En la onda se ve el bombo
+- Los graves se pintan en dos colores: el **bombo** (el golpe) en **rojo anaranjado** y el **bajo** que suena entre bombos en **morado oscuro**. Con bajos gordos ya se ve dónde está el golpe.
+
+### Lo que ves es lo que suena
+- La onda y el cabezal se dibujan con el **retraso real de tu tarjeta de sonido** (y del key lock): lo que ves pasar por el cabezal es lo que está sonando. Si con tu tarjeta aún no cuadra, ajústalo en **Ajustes → Audio → «Desfase de la onda (ms)»**.
+
+### Sin chasquidos al saltar
+- Al saltar a un **cue** o un **hot cue**, con el **beat jump**, en la vuelta de un **loop** o de un **roll** y al soltar el **slip**, el salto se hace con un **fundido de 5 ms**: se acabó el «clic» como de arrastrar el vinilo.
+
+### Con Q, el cue va al bombo aunque el grid esté movido
+- Con **Q**, el cue busca el **golpe de bombo** a un cuarto de beat de la línea del grid y se pone **en el golpe**, no en la línea. Antes, con el grid desplazado más de 30 ms, se quedaba en la línea mala.
+- Si el grid de un tema está **desplazado** respecto a los bombos en todo el tema, la app te avisa: **«El grid de este tema parece desplazado X ms · Corregir»**. Corregir mueve el grid entero al bombo, se puede **deshacer** y queda como grid tuyo.
+
 ## 1.0.0-rc.11 · noviembre de 2026
 
 ### Con SYNC, tu ajuste a oído se respeta

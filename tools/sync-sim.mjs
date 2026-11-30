@@ -25,7 +25,9 @@ export const later = (ms, fn) => tasks.push({ at: nowMs + ms, fn });
 export const now = () => nowMs;
 
 // ---------------------------------------------------------------- worklet real en un contexto vm
-const workletSrc = fs.readFileSync(path.join(root, 'src/js/audio/worklets/deck-processor.js'), 'utf8');
+// --worklet ruta (o NEXURA_WORKLET=ruta): otro worklet (p. ej. el de una versión anterior, para medir antes/después)
+const wArg = process.argv.indexOf('--worklet');
+const workletSrc = fs.readFileSync((wArg > 0 && process.argv[wArg + 1]) || process.env.NEXURA_WORKLET || path.join(root, 'src/js/audio/worklets/deck-processor.js'), 'utf8');
 function makeProcessor() {
   let Cls = null;
   const port = { onmessage: null, postMessage: null };

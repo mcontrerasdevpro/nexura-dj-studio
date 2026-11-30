@@ -30,7 +30,7 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
 // fb = primer beat del grid guardado; kick = dónde están de verdad los bombos (grid desplazado si no coinciden)
 const track = (id, title, bpm, fb, extra = {}) => ({
   id, path: `web:${title}.wav:${bpm}`, source: 'local', title, artist: 'Prueba', album: '', genre: 'House', year: '2026', comment: '', rating: 0,
-  bpm, firstBeat: fb, bpmLocked: false, gridV: 2, key: '', camelot: '8A', duration: 90, size: 1, rmsDb: -10, cues: Array(8).fill(null), loops: Array(8).fill(null),
+  bpm, firstBeat: fb, bpmLocked: false, gridV: 3, key: '', camelot: '8A', duration: 90, size: 1, rmsDb: -10, cues: Array(8).fill(null), loops: Array(8).fill(null),
   cueLoops: Array(8).fill(null), added: Date.now(), plays: 0, lastPlayed: 0, analyzed: true, energy: 6, sections: [], ...extra
 });
 const KICKS = { a: [124, 0.1], b: [128, 0.23], c: [126, 0.15], d: [100, 0.2], g: [125, 0.5], h: [125, 0.5] };
@@ -329,7 +329,8 @@ app.whenReady().then(async () => {
     A.settings.quantize = true;
     return { q1, kick16: kick(0.5, 16), line16: kick(0.48, 16), free, at, midi, at2, deleted, q2, line16h: kick(0.455, 16), noq, at3 }; })()`);
   check('Q activo, grid 20 ms desplazado: el cue se pega al ataque real del bombo (no a la línea del grid)', Math.abs(cq.q1 - cq.kick16) < 0.003, { cue: cq.q1, bombo: cq.kick16, linea: cq.line16 });
-  check('Q activo, grid 45 ms desplazado (más de 30 ms): el cue va a la línea del grid', Math.abs(cq.q2 - cq.line16h) < 1e-6, { cue: cq.q2, linea: cq.line16h });
+  // fran7: con el grid desplazado más de 30 ms ya no se queda en la línea mala: busca el bombo a ±¼ de beat
+  check('Q activo, grid 45 ms desplazado (más de 30 ms): el cue va al ataque del bombo, no a la línea (fran7)', Math.abs(cq.q2 - cq.kick16) < 0.003, { cue: cq.q2, bombo: cq.kick16, linea: cq.line16h });
   check('Mayús + pad vacío con Q: el cue va justo donde está, sin cuantizar', Math.abs(cq.free - cq.at) < 0.002, cq);
   check('Acción MIDI «Cues sin cuantizar» (mantener): el cue va justo donde está', Math.abs(cq.midi - cq.at2) < 0.002, cq);
   check('Mayús + pad con cue: lo borra (como antes)', cq.deleted, cq);

@@ -141,8 +141,9 @@ function score(cues, ref, b0, track) {
   const rises = ref.rises.length ? ref.rises : ref.drops;
   const mainBar = c4.main ? barOf(c4.main.t) : -1;
   const want = {
-    // Beat: el bombo con el bajo (si el bajo entra ≤ 12 compases después del bombo) o el primer bombo
-    beat: [ref.bassIn >= 0 && ref.bassIn - Math.max(0, ref.entry) <= 12 ? ref.bassIn : (ref.entry > ref.start + 2 ? ref.entry : Math.max(0, ref.start))],
+    // Beat (fran7, el criterio de Fran): el primer bombo de verdad, también si entra en los primeros compases. (rc.11
+    // contaba como bueno el bombo con el bajo si el bajo entraba ≤ 12 compases después: Fran lo ha rechazado)
+    beat: ref.entry >= 0 ? [ref.entry] : [],
     rise: [...rises, ...(ref.bassIn >= 0 ? [ref.bassIn] : [])],
     main: rises,
     exit: [...rises.filter(r => r > mainBar + 4), ...(ref.outro >= 0 ? [ref.outro] : [])]

@@ -311,5 +311,65 @@ check('Cargar otra pista (131 BPM) en el deck sincronizado: sigue con SYNC, a 12
   check('…con key lock en el sincronizado (+2,9 %): |desviación| < 10 ms (la latencia del key lock se descuenta)', Object.values(devK).every(v => v != null && Math.abs(v) < 10), devK);
 }
 
+// 13) fran7 · SYNC alinea el COMPÁS (por defecto) y no deja desfases que nadie ha elegido
+{
+  // posición en el compás de B respecto a la de A (beats, ±2) con las posiciones reales que se oyen
+  const barDiff = (A, B) => {
+    const bA = A.beatAt(audible(procs[A.idx].proc)), bB = B.beatAt(audible(procs[B.idx].proc));
+    let d = ((bA * (B.syncMult || 1) - bB) % 4 + 4) % 4; if (d > 2) d -= 4; return d;
+  };
+  const setup = async (settings = {}) => {
+    procs.length = 0; tasks.length = 0;
+    const app = makeApp(settings);
+    const [A, B] = app.decks;
+    const tA = track(app, 'A', 128, 0.1), tB = track(app, 'B', 124, 0.37);
+    await A.load(tA, buffer(90, tA)); await B.load(tB, buffer(90, tB));
+    return { app, A, B };
+  };
+  // A en el tiempo `pos` (0-4) de su compás
+  const whenA = (A, pos, from) => { for (let t = from; t < from + 4; t += 0.0005) { const b = A.beatAt(t); if (Math.abs((((b % 4) + 4) % 4) - pos) < 0.01) return t; } return from; };
+  for (const mode of ['bar', 'beat']) {
+    const { app, A, B } = await setup({ syncAlign: mode });
+    B.seek(B.beatTime(40)); // B parado en un «1» (su cue)
+    const tPlay = whenA(A, 2.4, 3) - 0.1; // A empieza en 0,1 s: en la pista va 0,1 s por detrás del reloj
+    simulate(app, 6, [{ t: 0, fn: () => A.play() }, { t: 1, fn: () => B.setSync(true) }, { t: tPlay, fn: () => B.play() }]);
+    const d = barDiff(A, B);
+    if (mode === 'bar') check(`Play con SYNC (A en el tiempo 2,4 de su compás, B en un «1»): el «1» de B cae en el «1» de A (${d.toFixed(3)} beats)`, Math.abs(d) < 0.02, { d });
+    else check(`Con «Sync: alinear beat» (como rc.11) solo se alinea el beat: el compás queda donde cae (${d.toFixed(2)} beats)`, Math.abs(d - Math.round(d)) < 0.02 && Math.round(d) !== 0, { d });
+  }
+  {
+    // pulsar SYNC con los dos sonando y B fuera de compás (1 beat y pico)
+    const { app, A, B } = await setup();
+    B.seek(B.beatTime(41.3));
+    simulate(app, 6, [{ t: 0, fn: () => A.play() }, { t: 0.5, fn: () => B.play() }, { t: 3, fn: () => B.setSync(true) }]);
+    const d = barDiff(A, B);
+    check(`Pulsar SYNC sonando con B 1,3 beats fuera de compás: queda a compás (${d.toFixed(3)} beats)`, Math.abs(d) < 0.02, { d });
+    // hot cue sonando con SYNC: salta al cue (un «1») y sigue a compás, a menos de 2 beats del cue
+    B.track.cues[0] = { t: B.beatTime(80), color: '#fff', name: '' };
+    const tq = whenA(A, 1.3, 7.2) - 0.1;
+    let land = null;
+    simulate(app, 4, [{ t: tq - 6, fn: () => { B.hotcue(0); land = B.beatAt(B.time); } }]);
+    const d2 = barDiff(A, B), off = land - 80;
+    check(`Hot cue sonando con SYNC (A en el tiempo 1,3): a compás (${d2.toFixed(3)} beats) y a ${off.toFixed(2)} beats del cue (≤ 2)`, Math.abs(d2) < 0.02 && Math.abs(off) <= 2.001, { d2, off });
+  }
+  {
+    // desfase residual: tocar el plato / la rueda con B parado y el bend del maestro con B parado no deja desfase
+    const { app, A, B } = await setup();
+    B.seek(B.beatTime(40));
+    simulate(app, 9, [
+      { t: 0, fn: () => A.play() }, { t: 0.5, fn: () => B.setSync(true) },
+      { t: 1, fn: () => { B.jogTouch(true); B.jogTurn(120); } }, { t: 1.3, fn: () => B.jogTouch(false) },
+      { t: 1.6, fn: () => A.bendDown(1) }, { t: 2.4, fn: () => A.bendUp() },
+      { t: 2.45, fn: () => B.seek(B.beatTime(40)) },
+      { t: 2.5, fn: () => B.play() }
+    ]);
+    const e = B.phaseInfo();
+    check(`Plato y bend del maestro con B parado, luego play con SYNC: sin desfase guardado (${B.phaseOffset}) y en fase (${e && e.ms.toFixed(1)} ms)`, B.phaseOffset === 0 && e && Math.abs(e.ms) < 3, { off: B.phaseOffset, ms: e && e.ms });
+    // y el ajuste fino del DJ con los dos sonando se sigue respetando (rc.11)
+    simulate(app, 6, [{ t: 0.5, fn: () => B.bendDown(1) }, { t: 1.3, fn: () => B.bendUp() }]);
+    check(`…el bend con los dos sonando sí se guarda como ajuste del DJ (${B.phaseOffset.toFixed(3)} beats)`, Math.abs(B.phaseOffset) > 0.01, { off: B.phaseOffset });
+  }
+}
+
 console.log(`\n${total - failed}/${total} comprobaciones de sync correctas`);
 process.exit(failed ? 1 : 0);

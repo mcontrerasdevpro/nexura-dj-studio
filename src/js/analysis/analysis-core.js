@@ -1,6 +1,7 @@
 // Núcleo de análisis (funciones puras): forma de onda por bandas, BPM + fase
 // del beatgrid y tonalidad (rc.10: key-core.js; detectKey es el detector de rc.9, solo para comparar).
 import { keyFromDecimated, KEY_VERSION } from './key-core.js';
+import { beatTime as gridBeatTime, beatAt as gridBeatAt } from '../audio/grid.js';
 export { analyzeKey, KEY_VERSION } from './key-core.js';
 
 const FFT_CACHE = new Map();
@@ -310,7 +311,8 @@ export function detectTempo(full, low, fps, minBpm = 85, maxBpm = 175, offFull =
 const KZ = 16;           // beats por zona
 // versión del beatgrid automático: las pistas analizadas antes (sin `gridV`) se vuelven a analizar al cargarlas
 // en un deck o con «Analizar» (si el BPM no lo ha fijado el usuario)
-export const GRID_VERSION = 2;
+// 3 (fran7): el primer beat del grid es el «1» del compás (detectDownbeat)
+export const GRID_VERSION = 3;
 export const GRID_CONST_TOL = 0.008;  // residuo p90 (s) por debajo del cual la rejilla es constante
 
 function lowpassZero(x, sr, fc) {
@@ -690,6 +692,108 @@ export function energyFrom(trackRmsDb, bpm, curve) {
 }
 
 // ---------------------------------------------------------------------------
+// fran7 · Primer tiempo del compás (downbeat). El beatgrid sale de los golpes y solo sabe dónde están los
+// beats; hasta rc.11 el «1» era sin más el primer beat de la pista, así que en 3 de cada 4 temas podía caer en
+// el 2, el 3 o el 4 del compás de verdad (y SYNC juntaba el «1» de un tema con el «3» del otro). Aquí se mira,
+// para cada una de las 4 posiciones posibles del «1» (beat b ≡ k mód 4), cuántas pistas musicales lo apoyan:
+//  · el bombo que VUELVE tras 2+ compases sin él (fin de un break, entrada del beat) o que se va (empieza un
+//    break): en música de baile siempre en el 1, y casi siempre al empezar una frase;
+//  · los cambios de sección (energía de graves, total y de agudos de 8/16 beats antes frente a 8/16 después);
+//  · los cambios de nota del bajo (cromagrama de 40-200 Hz en la segunda mitad de cada beat, donde suena el bajo
+//    y no el bombo): los acordes cambian al empezar el compás;
+//  · el golpe de plato / subida de agudos al empezar el beat (el «crash» de cada frase).
+// Cada pista vota repartiendo su peso entre las 4 posiciones; gana la que más suma. → { k, conf, votes } (k =
+// índice del beat del grid que es «1»; conf = ventaja del primero sobre el segundo, 0-1) o null si no hay datos.
+// beatTime(b) en s; nBeats = beats del grid que caben en la pista.
+const DB = (e) => 10 * Math.log10(e + 1e-10);
+export function detectDownbeat(d, sr, beatTime, nBeats, opts = {}) {
+  if (!(nBeats >= 32)) return null;
+  const low = lowpass(lowpass(d, sr, 150), sr, 150);
+  const hp = lowpass(lowpass(d, sr, 3000), sr, 3000);
+  // bajo para el cromagrama: < 220 Hz a sr/8 (≈ 1,4 kHz): sobra para notas de 40-200 Hz y cuesta 8 veces menos
+  const bassF = Math.max(1, Math.floor(sr / 1400)), bsr = sr / bassF;
+  const bl = lowpass(lowpass(d, sr, 220), sr, 220);
+  const bass = new Float32Array(Math.floor(d.length / bassF));
+  for (let i = 0; i < bass.length; i++) bass[i] = bl[i * bassF];
+  const eL = new Float64Array(nBeats), eF = new Float64Array(nBeats), eH = new Float64Array(nBeats), hOn = new Float64Array(nBeats);
+  const kick = new Float64Array(nBeats);
+  const chroma = [];
+  // notas MIDI 28-55 (41-196 Hz) con Goertzel; se pliegan a 12 clases
+  const notes = []; for (let m = 28; m <= 55; m++) notes.push({ pc: m % 12, w: 2 * Math.cos(2 * Math.PI * (440 * Math.pow(2, (m - 69) / 12)) / bsr) });
+  for (let b = 0; b < nBeats; b++) {
+    const t0 = beatTime(b), t1 = beatTime(b + 1);
+    const i0 = Math.max(0, Math.floor(t0 * sr)), i1 = Math.min(d.length, Math.floor(t1 * sr));
+    if (i1 - i0 < 16) { chroma.push(null); continue; }
+    let sF = 0, sL = 0, sH = 0, sH0 = 0, pk = 0;
+    const q = i0 + Math.floor((i1 - i0) / 4), k1 = Math.min(i1, i0 + Math.round(0.06 * sr));
+    for (let i = i0; i < i1; i++) {
+      sF += d[i] * d[i]; sL += low[i] * low[i];
+      const h = d[i] - hp[i]; sH += h * h; if (i < q) sH0 += h * h;
+      if (i < k1) { const a = Math.abs(low[i]); if (a > pk) pk = a; }
+    }
+    const n = i1 - i0;
+    eF[b] = DB(sF / n); eL[b] = DB(sL / n); eH[b] = DB(sH / n); hOn[b] = DB(sH0 / Math.max(1, q - i0));
+    kick[b] = pk;
+    // cromagrama del bajo en la segunda mitad del beat
+    const j0 = Math.floor((t0 + 0.5 * (t1 - t0)) * bsr), j1 = Math.min(bass.length, Math.floor(t1 * bsr));
+    const c = new Float64Array(12);
+    if (j1 - j0 > 8) for (const nt of notes) {
+      let s1 = 0, s2 = 0;
+      for (let j = j0; j < j1; j++) { const s0 = bass[j] + nt.w * s1 - s2; s2 = s1; s1 = s0; }
+      c[nt.pc] += s1 * s1 + s2 * s2 - nt.w * s1 * s2;
+    }
+    chroma.push(c);
+  }
+  const votes = [0, 0, 0, 0], parts = {};
+  const add = (name, b, w) => { const k = ((b % 4) + 4) % 4; votes[k] += w; (parts[name] = parts[name] || [0, 0, 0, 0])[k] += w; };
+  // --- bombo que vuelve / se va (presencia: golpe a ≥ 40 % de los fuertes del tema)
+  const ks = [...kick].sort((a, b) => a - b), loud = ks[Math.floor(ks.length * 0.9)] || 1e-9;
+  const on = Array.from(kick, v => (v >= 0.4 * loud ? 1 : 0));
+  const cnt = (a, b) => { let s = 0; for (let i = Math.max(0, a); i < Math.min(nBeats, b); i++) s += on[i]; return s; };
+  for (let b = 1; b + 8 <= nBeats; b++) {
+    if (on[b] && !on[b - 1] && cnt(b - 8, b) <= (b >= 8 ? 1 : 0) && cnt(b, b + 8) >= 6) add('bombo', b, 3);
+    if (!on[b] && on[b - 1] && b >= 8 && cnt(b - 8, b) >= 7 && cnt(b, b + 8) <= 1) add('bombo', b, 2);
+  }
+  // --- cambios de sección (dB): picos de la diferencia entre los W beats de después y los de antes
+  for (const W of [8, 16]) {
+    const N = new Float64Array(nBeats);
+    const mean = (a, i, j) => { let s = 0; for (let x = i; x < j; x++) s += a[x]; return s / (j - i); };
+    for (let b = W; b + W <= nBeats; b++) N[b] = Math.abs(mean(eF, b, b + W) - mean(eF, b - W, b)) + Math.abs(mean(eL, b, b + W) - mean(eL, b - W, b)) + 0.5 * Math.abs(mean(eH, b, b + W) - mean(eH, b - W, b));
+    for (let b = W; b + W <= nBeats; b++) {
+      if (N[b] < 3) continue;
+      let peak = true; for (let x = b - 2; x <= b + 2; x++) if (x !== b && N[x] > N[b]) peak = false;
+      if (peak) add('seccion', b, Math.min(3, N[b] / 3));
+    }
+  }
+  // --- cambios de nota del bajo: distancia entre cromagramas de beats seguidos; cada posición del compás recibe
+  // la media de su cambio (solo beats con bajo); vota la diferencia con la media de las 4
+  const ch = [0, 0, 0, 0], cn = [0, 0, 0, 0];
+  const eLs = [...eL].sort((a, b) => a - b), eLmed = eLs[Math.floor(eLs.length / 2)];
+  for (let b = 1; b < nBeats; b++) {
+    const a = chroma[b - 1], c = chroma[b];
+    if (!a || !c || eL[b] < eLmed - 6 || eL[b - 1] < eLmed - 6) continue;
+    let dot = 0, na = 0, nc = 0;
+    for (let k = 0; k < 12; k++) { dot += a[k] * c[k]; na += a[k] * a[k]; nc += c[k] * c[k]; }
+    if (na <= 0 || nc <= 0) continue;
+    const k = b % 4; ch[k] += 1 - dot / Math.sqrt(na * nc); cn[k]++;
+  }
+  if (cn.every(x => x >= 16)) {
+    const m = ch.map((s, k) => s / cn[k]), avg = (m[0] + m[1] + m[2] + m[3]) / 4;
+    const sd = Math.sqrt(m.reduce((s, v) => s + (v - avg) ** 2, 0) / 4) || 1e-9;
+    // solo si una posición destaca (si el bajo cambia en todos los beats igual, no dice nada)
+    const nb = nBeats / 64;
+    m.forEach((v, k) => { if (v > avg) add('bajo', k, Math.min(3, (v - avg) / sd) * nb * (sd / Math.max(avg, 1e-3) > 0.08 ? 1 : 0.3)); });
+  }
+  // --- plato / agudos que suben al empezar el beat: las subidas fuertes (≥ 6 dB sobre el beat anterior)
+  for (let b = 1; b < nBeats; b++) { const j = hOn[b] - hOn[b - 1]; if (j >= 6) add('platos', b, Math.min(1, (j - 6) / 6 + 0.3)); }
+  const order = [0, 1, 2, 3].sort((a, b) => votes[b] - votes[a]);
+  const tot = votes.reduce((s, v) => s + v, 0);
+  if (!(tot > 0)) return null;
+  const conf = (votes[order[0]] - votes[order[1]]) / (votes[order[0]] || 1);
+  return { k: order[0], conf: Math.round(conf * 100) / 100, votes: votes.map(v => Math.round(v * 10) / 10), parts: opts.parts ? parts : undefined };
+}
+
+// ---------------------------------------------------------------------------
 // Estructura y energía (herramientas de IA): curva de energía por compás,
 // frases de 8 compases → intro, drops, breaks y outro; energía global 1-10.
 // ---------------------------------------------------------------------------
@@ -773,6 +877,27 @@ export function analyze(mono, sr, opts = {}) {
     firstBeat = ((tempo.phaseTime % beat) + beat) % beat;
     if (tempo.drift && !opts.lockedBpm) grid = tempo.drift.map(m => ({ t: m.t, bpm: m.bpm }));
   }
+  // fran7: el «1» del compás (antes, el primer beat de la pista, fuera cual fuera)
+  let downbeat = null;
+  if (bpm && opts.downbeat !== false) {
+    const g0 = grid && grid.length > 1 ? grid : null;
+    const tr = { bpm, firstBeat, grid: g0 };
+    const dur = mono.length / sr;
+    const clock = (b) => gridBeatTime(tr, b);
+    const nB = Math.floor(gridBeatAt(tr, dur - 0.3));
+    try { downbeat = detectDownbeat(d, sr2, clock, nB); } catch (_) { downbeat = null; }
+    const k = downbeat ? downbeat.k : 0;
+    if (k) {
+      if (g0) {
+        // el primer tramo empieza k beats más tarde (si cabe); si no, una marca nueva 4−k beats antes
+        const per0 = 60 / g0[0].bpm;
+        grid = g0.map(m => ({ ...m }));
+        if (grid[1].t - grid[0].t > (k + 2) * per0) grid[0].t += k * per0;
+        else grid.unshift({ t: grid[0].t - (4 - k) * per0, bpm: grid[0].bpm });
+        firstBeat = grid[0].t;
+      } else firstBeat += k * 60 / bpm;
+    }
+  }
   if (bpm && opts.latencyComp) firstBeat += opts.latencyComp;
   if (grid && opts.latencyComp) grid = grid.map(m => ({ t: m.t + opts.latencyComp, bpm: m.bpm }));
   // rc.10: detector nuevo (key-core.js); detectKey (rc.9) queda para comparar en las pruebas
@@ -782,7 +907,7 @@ export function analyze(mono, sr, opts = {}) {
   const trackRms = rmsDb(mono);
   try { struct = analyzeStructure(d, sr2, sBpm, sFirst, trackRms); } catch (e) { /* la estructura es opcional */ }
   return {
-    bpm, firstBeat, grid, gridFit,
+    bpm, firstBeat, grid, gridFit, downbeat: downbeat ? { k: downbeat.k, conf: downbeat.conf } : null,
     energy: struct.energy, sections: struct.sections, energyCurve: struct.curve || null,
     keyTonic: key ? key.tonic : null, keyMinor: key ? key.minor : null, keyV: KEY_VERSION, keyConf: key && key.conf != null ? Math.round(key.conf * 100) / 100 : null,
     rmsDb: trackRms, energyV: struct.energyV || null,

@@ -1,6 +1,7 @@
 // Cues automáticos (sin DOM: lo usan el asistente, tools/test-autocues.mjs y tools/cues-medir.mjs).
-// rc.11 (versión 4, fran6): los 4 cues que pone un DJ, siempre en el mismo pad:
-//   1 Beat · 2 Subidón · 3 Principal · 4 Salida
+// rc.11 (versión 4, fran6): los 4 cues que pone un DJ: Beat · Subidón · Principal · Salida.
+// rc.12 (versión 5, fran7): numerados en el orden en que suenan (1, 2, 3, 4) con el número del pad; el 1 en el
+// primer bombo de verdad; como mucho 3 si el tema no tiene breaks claros.
 // Las partes salen de lo que suena en cada compás, medido en la forma de onda ya analizada y con el grid: si hay
 // bombo (golpe grave en cada beat), cuántos bajos hay entre bombo y bombo y la energía. Cada compás queda LLENO
 // (bombo y bajos), BAJO (sin bajos, o sin bombo y con menos energía) o a medias. Con eso:
@@ -17,8 +18,12 @@
 // Sin forma de onda (pistas antiguas) se usa la curva de energía por frases, como antes (autoCuePointsEnergy).
 import * as Grid from '../audio/grid.js';
 
-export const AUTO_CUE_VERSION = 4;
+// v5 (fran7): cue 1 en el primer bombo de verdad; numerados en el orden en que suenan (1, 2, 3, 4, sin huecos) y
+// con el número del pad; como mucho 3 en temas sin breaks claros
+export const AUTO_CUE_VERSION = 5;
 export const AUTO_CUE_SLOTS = ['beat', 'rise', 'main', 'exit'];
+export const AUTO_CUE_LABELS = { beat: 'Beat', rise: 'Subidón', main: 'Principal', exit: 'Salida' };
+// (nombres de la v4, con el número fijo de su pad; solo para reconocerlos)
 export const AUTO_CUE_NAMES = { beat: '1 Beat', rise: '2 Subidón', main: '3 Principal', exit: '4 Salida' };
 // Equivalencias con los nombres de antes (v1-v3) para quien todavía los busque (sugerencias, informes…)
 export const AUTO_CUE_LEGACY = { start: 'beat', entry: 'beat', drop: 'main', break: null, outro: 'exit' };
@@ -126,14 +131,40 @@ export function autoCuePoints(track, { energy, onset = 0, wave = null } = {}) {
   const full = (k) => k >= 0 && k < nBars && F[k].state === 'F';
   const kickOn = (k) => k >= 0 && k < nBars && F[k].kick >= 0.75;
   const count = (a, b, fn) => { let c = 0; for (let k = Math.max(0, a); k < Math.min(nBars, b); k++) if (fn(k)) c++; return c; };
-  // Entrada: primer bombo de verdad (si no suena desde el principio)
+  // Entrada: primer bombo de verdad (3 de 4 compases con bombo)
   let entry = -1;
   for (let k = 0; k + 4 <= nBars; k++) if (kickOn(k) && count(k, k + 4, kickOn) >= 3) { entry = k; break; }
-  // v4: cue 1 · Beat = donde entra el bombo de verdad; si suena desde el principio, el primer compás
-  const beatBar = entry > 2 ? entry : 0;
+  // v5 (fran7): cue 1 · Beat = el compás (su «1») donde entra el bombo de verdad, también si es el primero; si el
+  // tema arranca sin beat (intro vocal o melódica), donde entra el beat, nunca el segundo 0. Sin bombo: no hay Beat.
+  // (v4 lo movía a la entrada de la línea de bajo si llegaba a ≤ 16 compases, o lo dejaba en el compás 0 si el bombo
+  // entraba en los 2 primeros: así el «1» no caía en el primer bombo.)
+  // Un bombo de intro corto (< 24 compases, sin llegar a una parte llena) seguido de 8+ compases sin bombo no es el
+  // beat de verdad: es un adelanto antes de la intro (Passion, de Amen UK: bombo 16 compases, 24 sin él y entonces
+  // entra el beat; Fran pone ahí su 1, y la app, al ponerlo en el segundo 0, corría todos los números uno)
+  for (let guard = 0; entry >= 0 && guard < 3; guard++) {
+    let e = entry; while (e < nBars && (kickOn(e) || kickOn(e + 1))) e++;
+    if (e - entry >= 24 || count(entry, e, full) > 2 || e + 8 > nBars || count(e, e + 8, kickOn) > 1) break;
+    let next = -1;
+    for (let k = e + 8; k + 4 <= nBars; k++) if (kickOn(k) && count(k, k + 4, kickOn) >= 3) { next = k; break; }
+    if (next < 0) break;
+    entry = next;
+  }
+  // Intro + parón + entra el tema: si 16+ compases después del bombo hay un parón (un compás casi en silencio de
+  // graves, ≤ −20 dB, sin bombo) justo antes de la primera parte llena (≤ 2 compases), el 1 es esa entrada: lo de
+  // antes es una intro aparte (Passion: intro de 39 compases, parón y en el 40 entra todo; Fran pone ahí su 1)
+  if (entry >= 0) {
+    let f0 = -1; for (let k = entry; k < nBars; k++) if (full(k) && count(k, k + 6, full) >= 5) { f0 = k; break; }
+    if (f0 >= entry + 16) {
+      const stop = [f0 - 1, f0 - 2].find(k => k > entry && F[k].bass <= -20 && F[k].kick < 0.5);
+      // (el compás de la entrada puede salir «a medias» por la media con el parón: se vuelve al primero con bombo y bajos)
+      if (stop != null) { let k = f0; while (k - 1 > stop && kickOn(k - 1) && F[k - 1].bass >= -5) k--; entry = k; }
+    }
+  }
+  const beatBar = entry;
   const lastOk = (k) => barT(k) <= dur - TAIL_SEC; // nunca en los últimos ~25 s
   // tema sin partes (siempre igual o sin bombo): solo el Beat
   const nFull = count(0, nBars, full);
+  if (beatBar < 0) return [];
   if (nFull < 8) return finish(lastOk(beatBar) ? [{ type: 'beat', bar: beatBar, t: barT(beatBar) }] : []);
   return djCues({ F, nBars, full, kickOn, count, beatBar, barT, lastOk });
 }
@@ -166,58 +197,80 @@ function djCues({ F, nBars, full, kickOn, count, beatBar, barT, lastOk }) {
     // ¿break de verdad? (había una parte llena antes: no es la intro)
     const afterFull = count(p - 8, p, full) >= 4;
     const len = r.e - d, inten = avg(d, r.e, 'en') + avg(d, r.e, 'bass') / 2; // dB respecto a lo normal (≤ 0)
-    rises.push({ bar: d, len, inten, depth: Math.min(24, Math.max(lows * 2, drop)), afterFull });
+    rises.push({ bar: d, len, inten, depth: Math.min(24, Math.max(lows * 2, drop)), afterFull, lows });
   }
-  // 1 Beat: si el bombo entra solo y a los pocos compases (≤ 16) entra la línea de bajo (bombo y bajos a ≤ 7 dB de
-  // lo normal, 3 de 4 compases), el Beat va a esa entrada («el beat fuerte con el bajo»). Con una intro de bombo
-  // solo más larga (la de mezclar), el Beat se queda en el primer bombo y la entrada del bajo es el 2 · Subidón
-  const bassOn = (k) => kickOn(k) && F[k].bass >= -7;
-  let bassBar = -1;
-  for (let k = beatBar; k + 4 <= nBars; k++) if (bassOn(k) && count(k, k + 4, bassOn) >= 3) { bassBar = k; break; }
-  if (bassBar > beatBar && bassBar - beatBar <= 16 && bassBar / nBars <= 0.3 && lastOk(bassBar)) beatBar = bassBar;
-  // el principal: el subidón con más peso (largo × contraste × intensidad), mejor tras un break de verdad y hacia
-  // la mitad del tema
   const pos = (k) => k / nBars;
   const weight = (x) => Math.min(32, x.len) * (6 + x.depth) * Math.pow(10, x.inten / 20) * (x.afterFull ? 1.25 : 1) * (pos(x.bar) >= 0.25 && pos(x.bar) <= 0.72 ? 1.2 : 0.85);
   // (un subidón pegado al Beat es la propia entrada del beat: no cuenta)
-  const cands = rises.filter(x => lastOk(x.bar) && x.bar >= beatBar + MIN_GAP_BARS);
-  // el principal sale de los subidones tras un break de verdad; la entrada desde la intro solo puede ser el 2
-  const afterBreak = cands.filter(x => x.afterFull);
-  const main = (afterBreak.length ? afterBreak : cands).reduce((a, x) => (!a || weight(x) > weight(a) * 1.02 ? x : a), null);
-  // frases: el principal (el cambio más claro) marca dónde empiezan; se cuadra a 8, 4 o 2 compases (±1)
-  const anchor = main ? main.bar : beatBar;
+  let cands = rises.filter(x => lastOk(x.bar) && x.bar >= beatBar + MIN_GAP_BARS);
+  // v5: ¿tiene el tema breaks claros? (2+ compases que se quedan sin bajos o una caída de 9+ dB). Si no (melodías,
+  // temas planos), como mucho 3 cues y solo los subidones claros (6+ dB), ninguno dudoso
+  const clear = (x) => x.depth >= 9 || x.lows >= 2;
+  const hasBreaks = cands.some(x => x.afterFull && clear(x));
+  if (!hasBreaks) cands = cands.filter(x => x.depth >= 6);
+  // frases: el subidón más claro marca dónde empiezan; se cuadra a 8, 4 o 2 compases (±1). El Beat no se cuadra
+  // (va justo al primer bombo)
+  const best = cands.reduce((a, x) => (!a || weight(x) > weight(a) * 1.02 ? x : a), null);
+  const anchor = best ? best.bar : beatBar;
   const square = (k) => {
     for (const p of [8, 4, 2]) { const q = anchor + Math.round((k - anchor) / p) * p; if (Math.abs(q - k) <= 1) return q; }
     return k;
   };
-  const pts = [];
+  // v5 · Los cues de después del Beat, en el orden en que suenan (Fran: 2 = primer estribillo o subidón, 3 = el
+  // subidón principal, 4 = la salida o el último subidón). Con 1 subidón: es el Principal. Con 2: el primero es el
+  // Subidón y el segundo el Principal, salvo que el segundo esté ya en la salida (último 30 %) y pese menos: entonces
+  // Principal y Salida. Con 3+: el primero Subidón, el último Salida (si está en la segunda mitad) y el Principal, el
+  // de más peso entre los del medio. Si no hay último subidón, la Salida es donde la mezcla se vacía tras la última
+  // parte llena. Antes (v4) el Principal era el de más peso de todo el tema: si era el primero, el «2» quedaba vacío
+  // y lo que para el DJ es el 2 salía como 3.
+  const pts = [{ type: 'beat', bar: beatBar }];
   const add = (type, bar) => { if (bar != null && bar >= 0 && bar < nBars && lastOk(bar)) pts.push({ type, bar }); };
-  add('beat', beatBar > 0 ? square(beatBar) : 0);
+  // subidones separados 8+ compases entre sí (si dos están juntos, el de más peso)
+  const rs = [];
+  for (const x of cands) {
+    const prev = rs[rs.length - 1];
+    if (prev && x.bar - prev.bar < MIN_GAP_BARS) { if (weight(x) > weight(prev)) rs[rs.length - 1] = x; continue; }
+    rs.push(x);
+  }
+  // el Principal: el de más peso, solo entre los que vienen tras un break de verdad si los hay (la entrada desde la
+  // intro solo puede ser el Subidón). Si sale el PRIMER subidón y después hay otro tras un break de verdad que pesa
+  // casi lo mismo (≥ 70 %) y no está en la salida (≤ 80 %), el Principal es ese y el primero queda de Subidón (el caso
+  // de Fran: «donde la app pone el 3, para mí es el 2»)
+  const afterBreak = rs.filter(x => x.afterFull);
+  let main = (afterBreak.length ? afterBreak : rs).reduce((a, x) => (!a || weight(x) > weight(a) * 1.02 ? x : a), null);
+  if (main && main === rs[0]) {
+    const later = rs.filter(x => x.bar >= main.bar + MIN_GAP_BARS && x.afterFull && pos(x.bar) <= 0.8 && weight(x) >= 0.7 * weight(main));
+    if (later.length) main = later.reduce((a, x) => (weight(x) > weight(a) ? x : a));
+  }
   if (main) {
-    add('main', main.bar);
-    // 2 · Subidón: el primero antes del principal (que no sea el propio Beat)
-    const r1 = cands.find(x => x.bar < main.bar - MIN_GAP_BARS + 1 && x.bar >= beatBar + MIN_GAP_BARS);
+    add('main', square(main.bar));
+    // Subidón: el primero antes del Principal · Salida: el último después del Principal
+    const r1 = rs.find(x => x.bar <= main.bar - MIN_GAP_BARS);
     if (r1) add('rise', square(r1.bar));
-    // 4 · Salida: el último subidón después del principal; si no hay, donde la mezcla empieza a vaciarse tras la
-    // última parte llena (si queda tiempo para mezclar y no está pegado al final)
-    const r4 = cands.filter(x => x.bar >= main.bar + MIN_GAP_BARS).pop();
+    const r4 = rs.filter(x => x.bar >= main.bar + MIN_GAP_BARS).pop();
     if (r4) add('exit', square(r4.bar));
-    else {
-      const last = runs[runs.length - 1];
-      if (last && last.e < nBars - 4 && last.e >= main.bar + 16 && count(last.e, nBars, (j) => F[j].state === 'L' || F[j].bass <= -6) >= 3) add('exit', square(last.e));
-    }
-  } else if (runs.length) {
+  }
+  if (!pts.some(p => p.type === 'exit') && pts.some(p => p.type === 'main')) {
+    const mainBar = pts.find(p => p.type === 'main').bar;
+    const last = runs[runs.length - 1];
+    if (last && last.e < nBars - 4 && last.e >= mainBar + 16 && count(last.e, nBars, (j) => F[j].state === 'L' || F[j].bass <= -6) >= 3) add('exit', square(last.e));
+  }
+  if (rs.length === 0 && runs.length && hasBreaks) {
     // sin subidones claros: la primera parte llena (si no es el Beat) como Subidón; nada más (no se inventa)
     const r = runs.find(x => x.s >= beatBar + MIN_GAP_BARS);
     if (r && r.s / nBars < 0.4) add('rise', square(r.s));
   }
-  // separación mínima: se queda el más importante (Principal > Beat > Salida > Subidón)
+  // orden de aparición y separación mínima (si dos quedan a < 8 compases, el más importante)
+  const prio = { main: 0, beat: 1, exit: 2, rise: 3 };
+  pts.sort((a, b) => a.bar - b.bar);
   const kept = [];
-  for (const type of ['main', 'beat', 'exit', 'rise']) {
-    const p = pts.find(x => x.type === type);
-    if (p && kept.every(k => Math.abs(k.bar - p.bar) >= MIN_GAP_BARS)) kept.push(p);
+  for (const p of [...pts].sort((a, b) => prio[a.type] - prio[b.type])) {
+    if (kept.every(k => Math.abs(k.bar - p.bar) >= MIN_GAP_BARS)) kept.push(p);
   }
-  return finish(kept.map(p => ({ ...p, t: barT(p.bar) })));
+  // sin breaks claros, 3 como mucho (sobra la Salida antes que el Subidón: la Salida se ve venir)
+  let out = kept.sort((a, b) => a.bar - b.bar);
+  if (!hasBreaks && out.length > 3) out = out.filter(p => p.type !== 'exit').slice(0, 3);
+  return finish(out.map(p => ({ ...p, t: barT(p.bar) })));
 }
 
 // ---------------------------------------------------------------- sin forma de onda (método de la versión 2)
@@ -244,10 +297,10 @@ export function autoCuePointsEnergy(track, { energy, onset = 0 } = {}) {
   const E = [];
   while (barT(E.length + 1) <= dur) E.push(energy(barT(E.length), barT(E.length + 1)));
   const nBlk = Math.floor(E.length / 4);
-  if (nBlk < 8) return finish([start]);
+  if (nBlk < 8) return finish([{ ...start, type: 'beat' }]);
   const B = Array.from({ length: nBlk }, (_, j) => mean(E, 4 * j, 4 * j + 4));
   const lo = quantile(B, 0.1), hi = quantile(B, 0.9), span = hi - lo;
-  if (span < 0.05 || hi < lo * 1.2) return finish([start]);
+  if (span < 0.05 || hi < lo * 1.2) return finish([{ ...start, type: 'beat' }]);
   const lv = B.map(v => (v - lo) / span);
   const highs = runs(nBlk, j => lv[j] >= 0.65, 2);
   const lows = runs(nBlk, j => lv[j] <= 0.35, 2);
@@ -302,36 +355,40 @@ export function autoCuePointsEnergy(track, { energy, onset = 0 } = {}) {
   return finish(v4.map(p => ({ ...p, t: barT(p.bar) })).filter(p => p.t <= dur - TAIL_SEC));
 }
 
+// v5: en el orden en que suenan; el nombre lleva el número de su pad (que se pone en mergeAutoCues: si un pad lo
+// ocupa un cue del DJ, el automático va al siguiente y su número es el de ese pad)
 function finish(pts) {
   return pts
-    .map(p => ({ ...p, name: AUTO_CUE_NAMES[p.type] }))
-    .sort((a, b) => AUTO_CUE_SLOTS.indexOf(a.type) - AUTO_CUE_SLOTS.indexOf(b.type));
+    .sort((a, b) => a.t - b.t)
+    .map((p, i) => ({ ...p, label: AUTO_CUE_LABELS[p.type], name: `${i + 1} ${AUTO_CUE_LABELS[p.type]}` }));
 }
-// ¿es un cue automático (de esta versión o de una anterior) de este tipo? Acepta los nombres de antes
-// («Drop» → Principal, «Outro» → Salida, «Entrada»/«Inicio» → Beat) para sugerencias e informes
+// ¿es un cue automático (de esta versión o de una anterior) de este tipo? Acepta «N Beat» con cualquier número y los
+// nombres de antes («Drop» → Principal, «Outro» → Salida, «Entrada»/«Inicio» → Beat) para sugerencias e informes
 export function autoCueType(c) {
   if (!c || !c.name) return null;
-  const n = String(c.name).toLowerCase();
-  for (const [k, v] of Object.entries(AUTO_CUE_NAMES)) if (n === v.toLowerCase()) return k;
-  const old = { inicio: 'start', entrada: 'entry', drop: 'drop', break: 'break', outro: 'outro' }[n];
+  const n = String(c.name).toLowerCase().trim();
+  const bare = n.replace(/^\d+\s+/, '');
+  for (const [k, v] of Object.entries(AUTO_CUE_LABELS)) if (bare === v.toLowerCase()) return k;
+  const old = { inicio: 'start', entrada: 'entry', drop: 'drop', break: 'break', outro: 'outro' }[bare];
   return old ? AUTO_CUE_LEGACY[old] : null;
 }
 
-// Hot cues con los automáticos recalculados: los del usuario (sin `auto`) no se tocan nunca; cada automático
-// va a su pad (1-4) o, si el usuario lo tiene ocupado, al primer pad libre. Un punto con un cue del usuario a
-// menos de 2 s no se duplica.
+// Hot cues con los automáticos recalculados: los del usuario (sin `auto`) no se tocan nunca. v5: los automáticos van
+// en el orden en que suenan a los pads 1, 2, 3, 4…; si el DJ tiene uno ocupado, al siguiente libre (sin adelantar a
+// otro automático), y el número del nombre es SIEMPRE el del pad («3 Principal» en el pad 3). Un punto con un cue
+// del usuario a menos de 2 s no se duplica.
 export function mergeAutoCues(cues, points, colors) {
   const out = (cues || Array(8).fill(null)).map(c => (c && c.auto ? null : c));
   while (out.length < 8) out.push(null);
   const user = out.filter(Boolean).map(c => c.t);
-  let n = 0;
-  for (const p of points) {
+  let n = 0, next = 0;
+  for (const p of [...points].sort((a, b) => a.t - b.t)) {
     if (user.some(t => Math.abs(t - p.t) < 2)) continue;
-    let slot = AUTO_CUE_SLOTS.indexOf(p.type);
-    if (out[slot]) slot = out.findIndex(c => !c);
-    if (slot < 0) break;
-    out[slot] = { t: p.t, color: colors[p.type], name: p.name, auto: true, autoV: AUTO_CUE_VERSION };
-    n++;
+    let slot = next; while (slot < 8 && out[slot]) slot++;
+    if (slot >= 8) break;
+    const label = p.label || AUTO_CUE_LABELS[p.type] || String(p.name || '').replace(/^\d+\s+/, '');
+    out[slot] = { t: p.t, color: colors[p.type], name: `${slot + 1} ${label}`, auto: true, autoV: AUTO_CUE_VERSION };
+    next = slot + 1; n++;
   }
   return { cues: out, n };
 }
