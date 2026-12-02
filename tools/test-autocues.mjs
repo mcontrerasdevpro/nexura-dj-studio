@@ -65,7 +65,7 @@ check('BPM detectado (128)', Math.abs(r.bpm - BPM) < 0.1, { bpm: r.bpm });
 const want = { beat: 8, rise: 32, main: 80, exit: 112 }; // compás de cada cue
 const at = (bar) => LEAD + bar * BAR;
 console.log('  Cues:', pts.map(p => `${p.name} ${p.t.toFixed(2)} s (compás ${p.bar})`).join(' · '));
-check('4 cues como mucho (versión 5)', AC.AUTO_CUE_VERSION === 5 && pts.length <= 4 && pts.length >= 3, { n: pts.length, v: AC.AUTO_CUE_VERSION });
+check('4 cues como mucho (versión 6)', AC.AUTO_CUE_VERSION === 6 && pts.length <= 4 && pts.length >= 3, { n: pts.length, v: AC.AUTO_CUE_VERSION });
 for (const [type, bar] of Object.entries(want)) {
   const p = pts.find(q => q.type === type);
   check(`${AC.AUTO_CUE_LABELS[type]} en el compás ${bar} (${at(bar).toFixed(2)} s, ±1 beat)`, p && Math.abs(p.t - at(bar)) <= BEAT, p ? { t: +p.t.toFixed(3), err_beats: +((p.t - at(bar)) / BEAT).toFixed(2) } : 'no detectado');
@@ -138,6 +138,12 @@ check('El 1 Beat va al pad 1', m.cues[0] && m.cues[0].name === '1 Beat', m.cues[
 const moved = Array(8).fill(null); moved[0] = { t: 33.3, color: '#0f0', name: '1 Beat', edited: true };
 const mm = AC.mergeAutoCues(moved, pts, COLORS);
 check('Un cue automático movido por el DJ (ya manual) se queda donde lo dejó', mm.cues[0] === moved[0] && mm.cues[0].t === 33.3, mm.cues[0]);
+// fran8: con la paleta de los pads (lista), cada automático lleva el color de SU pad (como un cue puesto a mano)
+{
+  const { CUE_COLORS } = await import(pathToFileURL(path.join(root, 'src/js/util.js')));
+  const pm = AC.mergeAutoCues(Array(8).fill(null), pts, CUE_COLORS);
+  check('fran8: el color de cada automático es el de su pad (sin repetir)', pm.cues.every((c, i) => !c || c.color === CUE_COLORS[i]) && new Set(pm.cues.filter(Boolean).map(c => c.color)).size === pm.cues.filter(Boolean).length, pm.cues.map(c => c && c.color));
+}
 // los nombres de antes siguen reconociéndose (sugerencias, informes)
 check('Nombres de antes reconocidos: Drop → Principal, Outro → Salida, Entrada/Inicio → Beat', AC.autoCueType({ name: 'Drop' }) === 'main' && AC.autoCueType({ name: 'Outro' }) === 'exit' && AC.autoCueType({ name: 'Entrada' }) === 'beat' && AC.autoCueType({ name: 'Inicio' }) === 'beat' && AC.autoCueType({ name: '3 Principal' }) === 'main', null);
 

@@ -72,16 +72,14 @@ export class Assistant {
   // Cues automáticos (ai/autocues-core.js): como mucho 4 (1 Beat, 2 Subidón, 3 Principal, 4 Salida), cuadrados a
   // frase. Reemplaza los automáticos que hubiera y nunca toca los del usuario. `wave` = forma de onda analizada
   // (sin ella, la curva de energía por frases). Devuelve cuántos cues automáticos quedan.
-  static AUTO_COLORS = { intro: CUE_COLORS[4], drop: CUE_COLORS[0], break: CUE_COLORS[6], outro: CUE_COLORS[1] };
-  // v4: 1 Beat · 2 Subidón · 3 Principal · 4 Salida (y los tipos de antes, por si alguien los usa)
-  static AUTO_COLOR_OF = { beat: 'intro', rise: 'break', main: 'drop', exit: 'outro', start: 'intro', entry: 'intro', drop: 'drop', break: 'break', outro: 'outro' };
+  // fran8: el color de un automático es el de SU PAD (CUE_COLORS[pad]), como un cue puesto a mano. Antes iba por tipo
+  // (Principal rojo como la onda, Subidón morado como el pad 7: «el 2 y el 7 coinciden»)
   autoCues(track, { wave = null } = {}) {
     const energy = wave && wave.data ? waveEnergy(wave) : curveEnergy(track);
     const points = autoCuePoints(track, { energy, onset: wave && wave.data ? waveOnset(wave) : 0, wave: wave && wave.data ? wave : null });
-    const colors = Object.fromEntries(Object.entries(Assistant.AUTO_COLOR_OF).map(([k, v]) => [k, Assistant.AUTO_COLORS[v]]));
     const before = track.cues || Array(8).fill(null);
-    const { cues, n } = mergeAutoCues(before, points, colors);
-    const same = (a, b) => (!a && !b) || (a && b && a.t === b.t && a.name === b.name && a.auto === b.auto);
+    const { cues, n } = mergeAutoCues(before, points, CUE_COLORS);
+    const same = (a, b) => (!a && !b) || (a && b && a.t === b.t && a.name === b.name && a.auto === b.auto && a.color === b.color);
     if (cues.some((c, i) => !same(c, before[i]))) this.app.library.update(track.id, { cues });
     return n;
   }

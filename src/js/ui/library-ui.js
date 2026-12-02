@@ -108,6 +108,8 @@ export class LibraryUI {
     if (this.viewId === 'files' && !this.files.available) this.viewId = 'all';
     { const s = (app.settings.libSortBy || {})[this.viewId]; if (s && this.viewId !== 'files') this.sort = { ...s }; }
     this.build();
+    this.lib.on('change', () => { this._crateOf = null; this._everPlayed = null; this._gsCache = null; }); // fran8: origen, «ya sonó» y búsqueda al día
+    this.lib.on('track', () => { this._gsCache = null; });
     this.lib.on('change', debounce(() => { this.renderSide(); this.refresh(); }, 60));
     this.lib.on('track', debounce(() => this.refresh(false), 120));
     app.on('settings', (k) => {
@@ -172,9 +174,19 @@ export class LibraryUI {
         this.app.spotifyImportDialog(v);
         return;
       }
-      this.search = this.searchIn.value; this.refresh();
+      this.setSearch(this.searchIn.value);
     }, 120));
-    this.searchIn.addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.searchIn.value = ''; this.search = ''; this.refresh(); this.searchIn.blur(); } if (e.key === 'Enter') this.searchIn.blur(); });
+    this.searchIn.addEventListener('keydown', (e) => { if (e.key === 'Escape') { this.searchIn.value = ''; this.setSearch(''); this.searchIn.blur(); } if (e.key === 'Enter') this.searchIn.blur(); });
+    // fran8 · Dónde busca: «Todo» (toda la biblioteca y las carpetas favoritas del árbol, con sus subcarpetas; por
+    // defecto) o «Esta carpeta» (la carpeta, crate o lista abierta, como antes)
+    this.scopeBtns = {};
+    this.scopeBox = el('span', { class: 'search-scope', role: 'group', 'aria-label': 'Dónde buscar' }, ...[['all', 'Todo', 'Buscar en toda la biblioteca y en tus carpetas favoritas (★), con sus subcarpetas, estés donde estés'], ['here', 'Esta carpeta', 'Buscar solo en la carpeta, crate o lista abierta']].map(([k, label, title]) => {
+      const b = el('button', { type: 'button', class: 'scope-btn', title, 'aria-pressed': 'false', dataset: { scope: k } }, label);
+      b.addEventListener('click', () => this.setScope(k));
+      this.scopeBtns[k] = b;
+      return b;
+    }));
+    this.refreshScope();
     // en qué campos busca el buscador (desplegable con casillas); con alguno desmarcado, el icono se marca
     this.fieldsBtn = el('button', { class: 'search-fields', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('search', 15, null, 2.2), el('span', { class: 'sf-dot', 'aria-hidden': 'true' }));
     this.fieldsBtn.addEventListener('click', (e) => { e.stopPropagation(); this.toggleFieldsMenu(); });
@@ -217,7 +229,8 @@ export class LibraryUI {
     this.quick = el('span', { class: 'lib-quick', role: 'group', 'aria-label': 'Accesos rápidos de la biblioteca' }, ...Object.values(this.quickBtns));
     const toolbar = el('div', { class: 'lib-toolbar' },
       this.sideToggle,
-      el('span', { class: 'view-head' }, this.viewIco, this.viewTitle), this.countEl, this.quick, this.aiMode, this.fieldsBtn, this.searchIn, this.lockBtn,
+      el('span', { class: 'view-head' }, this.viewIco, this.viewTitle), this.countEl, this.quick, this.aiMode,
+      el('span', { class: 'search-box' }, this.fieldsBtn, this.searchIn, this.scopeBox), this.lockBtn,
       btn('✨ Pedir set', { cls: 'small ai-btn', title: 'Describe un set con tus palabras y la IA lo crea con tu música', onClick: () => this.app.aiPromptDialog() }),
       btn('Analizar', { cls: 'small', onClick: () => this.app.analyzeMany(this.rows.filter(t => t.source === 'local' && (!t.analyzed || t.sections === undefined || needsGrid(t) || needsKey(t)))), title: 'Analiza BPM, tonalidad, forma de onda, estructura y energía de las pistas visibles que lo necesiten, también las que tienen el beatgrid o la tonalidad de una versión anterior (respeta tus BPM y tonalidades corregidos)' }),
       this.cleanBtn, this.menuBtn);
@@ -633,10 +646,82 @@ export class LibraryUI {
   }
 
   // ------------------------------------------------------------ sitio de cada fuente (fran6)
-  // Clave de la fuente: la vista y, en el panel Archivos, la carpeta abierta
+  // Clave de la fuente: la vista y, en el panel Archivos, la carpeta abierta (fran8: la búsqueda global es su propia
+  // fuente, con su scroll, orden y selección)
   sourceKey(viewId = this.viewId) {
+    if (this.isGlobal(viewId)) return 'search:all';
     if (viewId === 'files') return 'files:' + (this.files.dir ? this.files.dir.path + (this.files.dir.rec ? '|r' : '') : '');
     return viewId;
+  }
+
+  // ------------------------------------------------------------ fran8: búsqueda global
+  get scope() { return this.app.settings.libSearchScope === 'here' ? 'here' : 'all'; }
+  // ¿la tabla enseña la búsqueda en todo? (con texto, «Todo» y fuera de las sugerencias de la IA)
+  isGlobal(viewId = this.viewId) { return this.scope === 'all' && !!String(this.search || '').trim() && viewId !== 'ai:next'; }
+  refreshScope() {
+    for (const [k, b] of Object.entries(this.scopeBtns || {})) { const on = k === this.scope; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  }
+  setScope(k) {
+    if (k === this.scope) return;
+    const was = this.isGlobal();
+    if (was !== (k === 'all' && !!this.search.trim())) this.saveViewState();
+    this.app.setSetting('libSearchScope', k);
+    this.refreshScope();
+    this.afterSearchChange(was);
+  }
+  // Texto del buscador (al escribir, con Esc o al limpiarlo al cambiar de fuente)
+  setSearch(v) {
+    const was = this.isGlobal();
+    const willBe = this.scope === 'all' && !!String(v || '').trim() && this.viewId !== 'ai:next';
+    if (was !== willBe) this.saveViewState(); // la fuente que se deja (la búsqueda global o la carpeta) recuerda su sitio
+    this.search = v;
+    this.afterSearchChange(was);
+  }
+  afterSearchChange(was) {
+    const now = this.isGlobal();
+    if (now) this.files.favIndex(() => { if (this.isGlobal()) this.refresh(); });
+    if (was !== now) { this.restoreViewState(); this._noAnchor = true; this.scroller.scrollTop = 0; this.relayout(); this._noAnchor = false; }
+    else this.refresh();
+  }
+  // Al cambiar de carpeta, crate o lista: con «Esta carpeta» el buscador se limpia; con «Todo» se mantiene la búsqueda
+  clearSearchOnSourceChange() {
+    if (this.scope === 'all' || !this.search) return;
+    this.search = ''; this.searchIn.value = '';
+  }
+  // Filas de la búsqueda global: la biblioteca entera y los archivos de las carpetas favoritas (sin repetir)
+  // (fran8 · rendimiento: al seguir escribiendo —«pas» → «pass»— se filtra sobre los resultados anteriores, no sobre toda
+  // la biblioteca; cualquier cambio de la biblioteca, de los campos o de las carpetas lo vuelve a hacer entero)
+  globalRows() {
+    const fields = this.app.settings.searchFields, q = String(this.search || '').trim().toLowerCase();
+    const ix = this.files.favIndex(() => { this._gsCache = null; if (this.isGlobal()) this.refresh(); });
+    const fk = JSON.stringify(fields || null) + '|' + (ix ? ix.files.length + (ix.scanning ? 's' : '') : '');
+    const c = this._gsCache;
+    let found;
+    if (c && c.fk === fk && c.lib === this.lib.tracks.size && q.startsWith(c.q) && c.q) found = searchTracks(c.found, q, fields);
+    else {
+      const seen = new Set(); found = [];
+      for (const t of searchTracks(this.lib.view('everything'), q, fields)) { seen.add(t.id); found.push(t); }
+      if (ix) for (const t of searchTracks(this.files.favRows(), q, fields)) if (!seen.has(t.id)) { seen.add(t.id); found.push(t); }
+    }
+    this._gsCache = { q, fk, lib: this.lib.tracks.size, found };
+    this._globalScan = ix ? { scanning: ix.scanning, n: ix.files.length, capped: ix.capped } : null;
+    return sortTracks(found, this.sort);
+  }
+  // De dónde viene un tema (columna «Origen»): sus crates, la carpeta favorita o «Biblioteca»
+  originOf(t) {
+    if (!t) return '';
+    if (!this._crateOf) {
+      const m = new Map();
+      for (const c of this.lib.crates) { if (this.isOnlineCrate(c)) continue; const name = this.crateLabel(c) || c.name; for (const id of c.ids || []) { const a = m.get(id); if (a) { if (a.length < 3) a.push(name); } else m.set(id, [name]); } }
+      this._crateOf = m;
+    }
+    const cr = this._crateOf.get(t.id);
+    if (cr && cr.length) return cr.join(' · ');
+    const f = t.path ? this.files.favOrigin(t.path) : null;
+    if (f) return f;
+    if (t.source === 'youtube') return 'YouTube';
+    if (t.source === 'spotify') return 'Spotify';
+    return t.external ? '' : 'Biblioteca';
   }
   // Guarda el sitio de la fuente actual (antes de cambiar a otra)
   saveViewState() {
@@ -696,6 +781,7 @@ export class LibraryUI {
     if (id === 'files' && !this.files.available) { this.app.toast('El panel Archivos solo está disponible en la app de escritorio', 'warn'); return; }
     const wasFiles = this.viewId === 'files';
     this.saveViewState();
+    this.clearSearchOnSourceChange(); // fran8
     this.viewId = id;
     if (id === 'files') this.files.show(); else if (wasFiles) this.files.hide();
     this.sideCur = id;
@@ -758,7 +844,10 @@ export class LibraryUI {
     this.root.classList.toggle('all-view', this.viewId === 'all');
     this.root.classList.toggle('files-view', this.viewId === 'files');
     const fields = this.app.settings.searchFields;
-    if (isAi) this.rows = searchTracks(this.app.ai.suggest(80), this.search, fields);
+    const global = this.isGlobal();
+    this.root.classList.toggle('global-search', global);
+    if (global) this.rows = this.globalRows(); // fran8: en toda la biblioteca y las carpetas favoritas
+    else if (isAi) this.rows = searchTracks(this.app.ai.suggest(80), this.search, fields);
     else if (this.viewId === 'files') {
       const list = searchTracks(this.files.rows(), this.search, fields);
       this.rows = this.sort.field === 'folder' ? this.files.sortByFolder(list, this.sort.dir) : sortTracks(list, this.sort);
@@ -779,14 +868,18 @@ export class LibraryUI {
     }
     // información de la vista: número de pistas y duración total
     const total = this.rows.reduce((s, t) => s + (t.duration || 0), 0);
-    this.countEl.textContent = `${this.rows.length} pistas${total ? ' · ' + fmtTotal(total) : ''}`;
-    const name = this.viewName(), vi = this.viewIcon();
+    const gs = global && this._globalScan;
+    this.countEl.textContent = `${this.rows.length} pistas${total ? ' · ' + fmtTotal(total) : ''}${gs && gs.scanning ? ' · buscando en tus carpetas…' : ''}`;
+    const name = global ? 'Búsqueda en todo' : this.viewName(), vi = global ? { icon: 'search', color: null } : this.viewIcon();
     this.viewTitle.textContent = name;
+    this.viewTitle.title = global ? 'Resultados en toda la biblioteca y en tus carpetas favoritas (★). «Esta carpeta» busca solo en la abierta' : '';
     this.viewIco.replaceChildren(icon(vi.icon, 18, vi.color));
     const fl = this.fieldsLabel();
-    this.searchIn.placeholder = this.viewId === 'all' || this.viewId === 'everything'
-      ? `Buscar (${fl}) o pegar un enlace de YouTube o Spotify  ·  Ctrl+F`
-      : this.viewId === 'files' ? `Buscar en esta carpeta (${fl})  ·  Ctrl+F` : `Buscar en «${name}» (${fl})  ·  Ctrl+F`;
+    this.searchIn.placeholder = this.scope === 'all' && this.viewId !== 'ai:next'
+      ? `Buscar en toda la biblioteca y carpetas favoritas (${fl})  ·  Ctrl+F`
+      : this.viewId === 'all' || this.viewId === 'everything'
+        ? `Buscar (${fl}) o pegar un enlace de YouTube o Spotify  ·  Ctrl+F`
+        : this.viewId === 'files' ? `Buscar en esta carpeta (${fl})  ·  Ctrl+F` : `Buscar en «${name}» (${fl})  ·  Ctrl+F`;
     this.refreshLock();
     for (const h of this.head.children) {
       h.classList.toggle('sorted', h.dataset.key === this.sort.field);
@@ -967,7 +1060,8 @@ export class LibraryUI {
     this._max = this.colMax();
     // panel Archivos con subcarpetas: columna «Carpeta» (en qué subcarpeta está cada pista)
     const fd = this.viewId === 'files' && this.files.dir && this.files.dir.rec;
-    this.cols = visibleColumns(fd ? [...this.chosenCols(), 'folder'] : this.chosenCols(), this._max);
+    // fran8: en la búsqueda global, «Origen» (de qué crate o carpeta viene cada tema)
+    this.cols = visibleColumns(this.isGlobal() ? [...this.chosenCols(), 'origin'] : fd ? [...this.chosenCols(), 'folder'] : this.chosenCols(), this._max);
     const art = this.cols.some(c => c.key === 'art');
     const sizes = dense ? DENSE_ART : ART_SIZES;
     const size = sizes[this.app.settings.libArtSize] || sizes.small;
@@ -1085,9 +1179,12 @@ export class LibraryUI {
         const { ai, deckIdx, played } = ctx, lost = this.missing.get(t.id) === true;
         if (ai) return el('span', { class: 'st ai-score', title: ai.reasons.join(' · '), style: `--s:${ai.score.toFixed(2)}` }, String(Math.round(ai.score * 100)));
         if (lost && deckIdx == null) return el('span', { class: 'st missing', title: 'Archivo no encontrado: clic derecho → «Relocalizar archivos perdidos…»' }, '!');
+        // fran8: ya ha sonado en ESTA sesión (marca clara) o alguna vez (historial: marca suave), en todas las listas
+        if (deckIdx == null && played) return el('span', { class: 'st played-now', title: 'Ya ha sonado en esta sesión' }, '✓');
+        if (deckIdx == null && ctx.ever) return el('span', { class: 'st played-ever', title: `Ha sonado alguna vez${t.lastPlayed ? ' (la última, el ' + new Date(t.lastPlayed).toLocaleDateString('es-ES') + ')' : ''}` }, '✓');
         if (t.external && deckIdx == null) return el('span', { class: 'st ext', title: 'No está en la biblioteca (arrástralo a una crate o a Prepare para añadirlo)' }, '◌');
         return el('span', { class: 'st' + (deckIdx != null ? ' deck' + deckIdx : '') },
-          deckIdx != null ? String(deckIdx + 1) : t.source === 'youtube' ? '▶' : (t.analyzed ? (played ? '✓' : '') : '○'));
+          deckIdx != null ? String(deckIdx + 1) : t.source === 'youtube' ? '▶' : (t.analyzed ? '' : '○'));
       }
       case 'art': {
         const url = t.source === 'youtube' ? t.thumb : this.art.get(t.id);
@@ -1100,6 +1197,7 @@ export class LibraryUI {
         const r = this.files.relFolder(t), d = this.files.dir;
         return r ? el('span', { class: 'c-folder', title: r }, r.replace(/\\/g, ' › ')) : el('span', { class: 'c-folder dim', title: 'En la carpeta abierta' }, d ? d.name : '');
       }
+      case 'origin': { const o = this.originOf(t); return el('span', { class: 'c-folder c-origin' + (o ? '' : ' dim'), title: o || (t.path || '') }, o || '—'); }
       // dos decimales si no es entero (131,9971 → 132, 132,195 → 132.20): para elegir a qué pitch cuadrar
       case 'bpm': return el('span', { class: 'num c-bpm' }, t.bpm ? (Math.abs(t.bpm - Math.round(t.bpm)) < 0.005 ? String(Math.round(t.bpm)) : t.bpm.toFixed(2)) : '');
       case 'camelot': { const ok = ctx.akey && camelotCompatible(ctx.akey, t.camelot); return el('span', { class: 'num key' + (ok ? ' compat' : ''), style: { color: keyColor(t.camelot) } }, (ok ? '◉ ' : '') + (t.camelot || t.key || '')); }
@@ -1121,14 +1219,18 @@ export class LibraryUI {
     const last = Math.min(this.rows.length, Math.ceil((top + h) / RH) + 5);
     const loaded = new Map(this.app.decks.filter(d => d.track).map(d => [d.track.id, d.idx]));
     // en una sesión del historial, las tocadas de esa sesión; en el resto, las de la sesión actual
-    const played = this.lib.playedIds(this.viewId.startsWith('history:') ? this.viewId.slice(8) : null);
+    const played = this.lib.playedIds(this.viewId.startsWith('history:') && !this.isGlobal() ? this.viewId.slice(8) : null);
+    // fran8: ¿ha sonado alguna vez? (cualquier sesión del historial o reproducciones contadas)
+    if (!this._everPlayed) { const s = new Set(); for (const h of this.lib.history || []) for (const e of h.entries || []) s.add(e.id); this._everPlayed = s; }
+    const ever = this._everPlayed;
     const akey = this.activeKey();
     const frag = document.createDocumentFragment();
     for (let i = first; i < last; i++) {
       const t = this.rows[i];
       const ctx = { deckIdx: loaded.get(t.id), ai: this.viewId === 'ai:next' ? this.app.ai.scores.get(t.id) : null, played: played.has(t.id), akey };
+      ctx.ever = !ctx.played && (ever.has(t.id) || (t.plays || 0) > 0);
       const r = el('div', {
-        class: 'row-t' + (this.sel.has(t.id) ? ' sel' : '') + (i === this.cursor ? ' cur' : '') + (i % 2 ? ' odd' : '') + (ctx.played ? ' played' : '') + (t.source === 'youtube' ? ' yt' : '') + (this.missing.get(t.id) === true ? ' missing' : '') + (t.external ? ' ext' : ''),
+        class: 'row-t' + (this.sel.has(t.id) ? ' sel' : '') + (i === this.cursor ? ' cur' : '') + (i % 2 ? ' odd' : '') + (ctx.played ? ' played' : '') + (ctx.ever ? ' ever' : '') + (t.source === 'youtube' ? ' yt' : '') + (this.missing.get(t.id) === true ? ' missing' : '') + (t.external ? ' ext' : ''),
         style: { top: i * RH + 'px', gridTemplateColumns: GRID }, draggable: 'true', dataset: { i }
       }, ...this.cols.map(c => this.cell(c.key, t, ctx)));
       r.addEventListener('pointerdown', (e) => this.onRowDown(e, i));

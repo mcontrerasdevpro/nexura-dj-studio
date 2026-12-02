@@ -139,7 +139,8 @@ class DeckProcessor extends AudioWorkletProcessor {
     this.reverse = false;
     this.scratch = false;
     this.scratchTarget = 0;
-    this.lastN = 128;        // muestras del último bloque procesado
+    this.ride = false;       // fran8: arrastre de la onda (la mano lleva la pista sin frenarla)
+    this.lastN = 128;       // muestras del último bloque procesado
     this.loopOn = false; this.loopS = 0; this.loopE = 0;
     this.slipping = false; this.shadow = 0;
     // retorno del slip: al soltar se funde (potencia constante) desde la cabeza «vieja» a la sombra
@@ -173,7 +174,7 @@ class DeckProcessor extends AudioWorkletProcessor {
         this.L = m.L; this.R = m.R || m.L; this.len = this.L.length; this.stems = null;
         this.ratio = (m.sr || sampleRate) / sampleRate;
         this.pos = m.pos || 0; this.cur = 0; this.playing = false; this.loopOn = false; this.nudgeRem = 0;
-        this.slipping = false; this.ended = false; this.scratch = false; this.reverse = false; this.xfN = 0;
+        this.slipping = false; this.ended = false; this.scratch = false; this.ride = false; this.reverse = false; this.xfN = 0;
         this.hold.fill(null); this.holdNext.fill(null); this.hEnv.fill(1); this.hDir.fill(0);
         this.ps.reset();
         break;
@@ -224,9 +225,17 @@ class DeckProcessor extends AudioWorkletProcessor {
       case 'scratch':
         // al tocar el plato sonando, la pista frena en la distancia que recorre en 2 bloques (≈ 5 ms): con
         // el objetivo justo en `pos` frenaba de golpe, se pasaba y volvía hacia atrás (un pequeño salto)
-        if (m.v && !this.scratch) this.scratchTarget = this.pos + this.cur * this.lastN * this.ratio * 2;
-        else this.scratchTarget = this.pos;
+        // fran8 · ride (arrastrar la onda): la mano no frena la pista; el objetivo sigue avanzando con la música
+        // y lo que se mueve el ratón se suma. Se arranca con el retraso de equilibrio del seguimiento (5 bloques),
+        // así sujetar sin mover no cambia nada y al soltar sigue desde donde se ha dejado
+        if (m.v && !this.scratch) this.scratchTarget = this.pos + this.cur * this.lastN * this.ratio * (m.ride ? 5 : 2);
+        else if (!m.v && this.ride && !this.playing && this.len) {
+          // parado: al soltar la onda, la pista queda justo donde la ha dejado la mano (el seguimiento amortiguado
+          // va ~10 ms por detrás: soltando deprisa se perdía el final del arrastre y el golpe no quedaba donde se veía)
+          this.pos = Math.max(0, Math.min(this.len - 1, this.scratchTarget)); this.cur = 0; this.scratchTarget = this.pos;
+        } else this.scratchTarget = this.pos;
         this.scratch = !!m.v;
+        this.ride = !!(m.v && m.ride);
         break;
       case 'scratchDelta': this.scratchTarget += m.v; break;
       case 'reverse': this.reverse = !!m.v; break;
@@ -318,6 +327,8 @@ class DeckProcessor extends AudioWorkletProcessor {
     const prev = this.cur;
     this.lastN = n;
     if (this.scratch) {
+      // fran8 · ride: sonando, el objetivo avanza con la música (la onda «se lleva» con la mano sin pararla)
+      if (this.ride && this.playing && !this.ended) this.scratchTarget += (this.rate + this.bend) * n * this.ratio;
       // la velocidad sigue al plato con amortiguamiento crítico (5 bloques × 0,8): sin rebotes y sin los
       // tirones de los movimientos del ratón, que llegan a saltos cada 8-16 ms
       const diff = this.scratchTarget - this.pos;
@@ -347,7 +358,7 @@ class DeckProcessor extends AudioWorkletProcessor {
     // ---- keylock / transposición
     const semiF = Math.pow(2, this.semis / 12);
     const speedAbs = Math.abs(this.cur);
-    const lockActive = this.keylock && !this.scratch && speedAbs > 0.3 && speedAbs < 3;
+    const lockActive = this.keylock && (!this.scratch || this.ride) && speedAbs > 0.3 && speedAbs < 3;
     const wantPS = lockActive || this.semis !== 0;
     const psFactor = (lockActive ? 1 / speedAbs : 1) * semiF;
 

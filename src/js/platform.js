@@ -228,11 +228,12 @@ export const platform = {
       const r = await N.saveRecording(bytes, name, dir);
       return typeof r === 'string' ? { file: r, fallback: '' } : r;
     }
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    const mp3 = /\.mp3$/i.test(name), file = mp3 ? name : name + '.wav';
+    const url = URL.createObjectURL(new Blob([bytes], { type: mp3 ? 'audio/mpeg' : 'audio/wav' }));
     const a = document.createElement('a');
-    a.href = url; a.download = name + '.wav'; a.click();
+    a.href = url; a.download = file; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    return { file: name + '.wav', fallback: '' };
+    return { file, fallback: '' };
   },
   // Carpeta de grabación (solo escritorio): elegir con un diálogo y comprobar que se puede escribir en ella
   recDir: {

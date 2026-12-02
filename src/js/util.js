@@ -108,7 +108,24 @@ export const DECK_COLORS = ['#2f9bff', '#ff4d5e', '#2ee06a', '#ffa31a'];
 export const DECK_LIGHT = ['#8cc8ff', '#ff9aa4', '#8ff0b0', '#ffc878'];
 
 // Colores de hot cues, crates y sampler: sin azul, que es la identidad del Deck 1 (antes las posiciones 5 y 6 eran cian y azul)
-export const CUE_COLORS = ['#ff3b47', '#ffa31a', '#ffd21a', '#2ee06a', '#2fd8c8', '#9ad62a', '#a35bff', '#ff4fa8'];
+// fran8 (rc.13): 8 colores sin repetir y sin ninguno de la onda en ningún estilo (rojo del bombo y del Deck 2, morado del
+// bajo, verde de los medios, azul de los agudos y del Deck 1, gris y blanco de la onda clara y del cabezal). El 3 era
+// rojo y se perdía en la onda: ahora amarillo. Distancias medidas (ΔE2000) en tools/check-colores.cjs.
+export const CUE_COLORS = ['#ffa21f', '#1fe5c4', '#ffee33', '#ff4fd8', '#c8a2ff', '#b08850', '#ffc49e', '#c6e85a'];
+// paleta de antes (rc.12) para pasar al color nuevo los cues que aún tienen el de su pad por defecto
+export const CUE_COLORS_OLD = ['#ff3b47', '#ffa31a', '#ffd21a', '#2ee06a', '#2fd8c8', '#9ad62a', '#a35bff', '#ff4fa8'];
+// Cues con el color por defecto de la paleta antigua → el color nuevo de su pad (un color elegido a mano se respeta:
+// solo se cambia si es exactamente el de su pad en rc.12, o el que ponían los automáticos de antes). Devuelve si cambió
+const OLD_AUTO = new Set(['#2fd8c8', '#a35bff', '#ff3b47', '#ffa31a']);
+export function migrateCueColors(cues) {
+  let changed = false;
+  (cues || []).forEach((c, i) => {
+    if (!c || !c.color || i >= 8) return;
+    const col = String(c.color).toLowerCase();
+    if (col === CUE_COLORS_OLD[i] || (c.auto && OLD_AUTO.has(col))) { c.color = CUE_COLORS[i]; changed = true; }
+  });
+  return changed;
+}
 
 export function parseBpm(v) {
   const n = parseFloat(String(v || '').replace(',', '.'));

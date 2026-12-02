@@ -38,7 +38,10 @@ async function shot(win, name) {
   console.log('captura', name);
 }
 async function click(win, sel) {
-  const r = await js(win, `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  // (fran8: la pestaña Audio es más larga; se espera a que termine de desplazarse antes de medir dónde pulsar)
+  await js(win, `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'nearest' }); return true; })()`);
+  await wait(400);
+  const r = await js(win, `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
   if (!r || r.error) throw new Error('no encuentro ' + sel);
   const x = Math.round(r.x), y = Math.round(r.y);
   win.webContents.sendInputEvent({ type: 'mouseMove', x, y });

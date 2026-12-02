@@ -13,6 +13,9 @@ import { platform } from '../platform.js';
 const META_BATCH = 8;
 export const SCAN_MAX_FILES = 5000, SCAN_MAX_DEPTH = 6;
 const SCAN_PAR = 3; // carpetas leídas a la vez en la búsqueda por subcarpetas
+// fran8: índice de las carpetas favoritas para la búsqueda global
+export const FAV_MAX_FILES = 20000;
+const FAV_TTL_MS = 10 * 60 * 1000;
 const ERRORS = { denied: 'Sin permiso para abrir esta carpeta', missing: 'La carpeta ya no existe', slow: 'La carpeta no responde (¿unidad de red desconectada?)', error: 'No se pudo leer la carpeta' };
 const lower = (p) => String(p || '').toLowerCase().replace(/[\\/]+$/, '');
 const baseName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(p || '');
@@ -202,6 +205,7 @@ export class FilesBrowser {
     this.metaRun++;
     const rec = this.recursive;
     if (this.active) this.ui.saveViewState(); // fran6: la carpeta que se deja recuerda su sitio
+    if (this.active) this.ui.clearSearchOnSourceChange(); // fran8: con «Esta carpeta», el buscador se limpia
     this.dir = { path, name: baseName(path), files: [], error: '', scanning: true, folders: 0, capped: false, deep: false, rec };
     this.relOf.clear();
     if (!this.active) this.ui.setView('files');
@@ -354,6 +358,56 @@ export class FilesBrowser {
       await new Promise(r => setTimeout(r, 30));
     }
   }
+
+  // ------------------------------------------------------------ fran8: índice de las carpetas favoritas
+  // Para la búsqueda global: los archivos de audio de las carpetas favoritas (★) y sus subcarpetas, leídos en
+  // segundo plano con el mismo lector que el árbol (main.js → files:list, por IPC: no bloquea la interfaz) y con la
+  // misma caché. Límites: FAV_MAX_FILES archivos en total y SCAN_MAX_DEPTH niveles. Se rehace si cambian las
+  // favoritas o tras FAV_TTL_MS. onUpdate() se llama (agrupado) mientras llegan archivos.
+  favIndex(onUpdate) {
+    if (!this.available) return null;
+    const favs = this.favs(), sig = favs.map(lower).join('|');
+    const ix = this._fav;
+    if (ix && ix.sig === sig && (ix.scanning || performance.now() - ix.at < FAV_TTL_MS)) { if (onUpdate) ix.onUpdate = onUpdate; return ix; }
+    const run = { sig, at: performance.now(), files: [], byPath: new Map(), scanning: favs.length > 0, capped: false, folders: 0, onUpdate };
+    this._fav = run;
+    if (!favs.length) return run;
+    const notify = debounce(() => { if (this._fav === run && run.onUpdate) run.onUpdate(); }, 300);
+    const add = (files, fav, rel) => {
+      for (const f of files) {
+        if (run.files.length >= FAV_MAX_FILES) { run.capped = true; return; }
+        const k = lower(f.path);
+        if (run.byPath.has(k)) continue;
+        const e = { ...f, fav: baseName(fav), rel };
+        run.byPath.set(k, e); run.files.push(e);
+      }
+    };
+    (async () => {
+      const queue = favs.map(p => ({ path: p, fav: p, rel: '', depth: 0 }));
+      const worker = async () => {
+        while (queue.length && this._fav === run && run.files.length < FAV_MAX_FILES) {
+          const q = queue.shift();
+          const r = await this.list(q.path); // (y queda en la caché del árbol)
+          run.folders++;
+          if (r.error) continue;
+          add(r.files, q.fav, q.rel);
+          if (q.depth < SCAN_MAX_DEPTH) queue.push(...r.dirs.map(s => ({ path: s.path, fav: q.fav, rel: q.rel ? q.rel + '\\' + s.name : s.name, depth: q.depth + 1 })));
+          notify();
+        }
+      };
+      await Promise.all(Array.from({ length: SCAN_PAR }, worker));
+      run.scanning = false;
+      if (this._fav === run && run.onUpdate) run.onUpdate();
+    })();
+    return run;
+  }
+  // «★ Favorita › subcarpeta» de un archivo del índice (o null)
+  favOrigin(path) {
+    const e = this._fav && this._fav.byPath.get(lower(path));
+    return e ? '★ ' + e.fav + (e.rel ? ' › ' + e.rel.replace(/\\/g, ' › ') : '') : null;
+  }
+  // Las pistas del índice: las de la biblioteca tal cual; los demás archivos, como en el panel (pista suelta)
+  favRows() { return this._fav ? this._fav.files.map(f => this.lib.byPath(f.path) || this.extTrack(f)) : []; }
 
   // «Añadir esta carpeta a la biblioteca»: la importación de carpetas de siempre (con crates por carpeta si
   // está activado «Crear crates con la estructura de carpetas»)

@@ -564,24 +564,32 @@ export class AudioEngine extends Emitter {
   }
 
   // --- Grabación del master en WAV 16 bits
-  startRecording() {
+  // fran8: stream = Mp3Stream (o null): cada trozo va también al codificador MP3, que trabaja en su propio hilo
+  startRecording(stream = null) {
     if (this.recording) return;
     this.recChunks = [];
     this.recording = true;
     this.recStart = performance.now();
+    this.recStream = stream;
     this.recNode.port.onmessage = (e) => {
-      if (e.data.t === 'data') this.recChunks.push([e.data.l, e.data.r]);
+      if (e.data.t === 'data') { this.recChunks.push([e.data.l, e.data.r]); if (this.recStream) this.recStream.push(e.data.l, e.data.r); }
       if (e.data.t === 'done' && this._recDone) this._recDone();
     };
     this.recNode.port.postMessage('start');
     this.emit('rec', true);
   }
-  stopRecording() {
+  // raw (fran8): { chunks, sr } sin codificar (para el MP3, que se codifica en un Worker); si no, el WAV
+  stopRecording(raw = false) {
     if (!this.recording) return Promise.resolve(null);
     this.recording = false;
     this.emit('rec', false);
     return new Promise((resolve) => {
-      this._recDone = () => { this._recDone = null; resolve(encodeWav(this.recChunks, this.ctx.sampleRate)); this.recChunks = []; };
+      this._recDone = () => {
+        this._recDone = null;
+        const chunks = this.recChunks, stream = this.recStream;
+        this.recChunks = []; this.recStream = null;
+        resolve(raw ? { chunks, sr: this.ctx.sampleRate, stream } : encodeWav(chunks, this.ctx.sampleRate));
+      };
       this.recNode.port.postMessage('stop');
     });
   }

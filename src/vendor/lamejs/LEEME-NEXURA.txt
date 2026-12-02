@@ -1,0 +1,20 @@
+lamejs 1.2.1 — codificador MP3 (puerto a JavaScript de LAME 3.98.4)
+=====================================================================
+
+Para qué: grabar la mezcla en MP3 (Ajustes → Audio → Grabación → «Formato»). Se usa al TERMINAR de grabar, en un
+Web Worker aparte (src/js/audio/mp3-worker.js): no toca el hilo de audio ni la interfaz mientras se pincha.
+
+Origen: paquete npm «lamejs» 1.2.1 (https://github.com/zhuker/lamejs), archivo «lame.min.js» SIN MODIFICAR.
+  - tarball: https://registry.npmjs.org/lamejs/-/lamejs-1.2.1.tgz
+  - integridad npm: sha512-s7bxvjvYthw6oPLCm5pFxvA84wUROODB8jEO2+CE1adhKgrIvVOlmMgY8zyugxGrvRaDHNJanOiS21/emty6dQ==
+  - SHA-256 de lame.min.js: 15d285e2587b3bdbfd18a68de6ce07cc074f7480a82c3815da2dc1c348ec6df4
+
+Licencia: LGPL (npm la declara «LGPL-3.0»; el paquete trae el texto de la LGPL v2 de LAME, copiado aquí como
+COPYING). Ver LICENSE y COPYING en esta carpeta y https://lame.sourceforge.io/ (proyecto LAME).
+Cómo se cumple:
+  - Es un archivo aparte, sin modificar, que la app carga en tiempo de ejecución (importScripts en el Worker): el
+    equivalente en JavaScript a enlazar una biblioteca de forma dinámica. Nada de LAME se mezcla con el código de la app.
+  - Se puede sustituir por otra versión de lamejs con la misma interfaz (lamejs.Mp3Encoder) cambiando este archivo.
+  - Se reconoce su uso en src/legal/TERCEROS.txt (Acerca de → licencias de terceros).
+  - Si alguna vez se modifica, las modificaciones deben publicarse bajo LGPL.
+Pendiente de revisión legal por NexuraIA antes de publicar (ver .revision/informe-fran8.md, punto 11).

@@ -136,5 +136,49 @@ for (const [name, v] of Object.entries(THEMES)) {
   report.push(`Contraste · ${name}${strict ? '' : ' (paleta antigua, solo informativo)'}:`, ...rows, '');
 }
 console.log(report.join('\n'));
-console.log(`Resultado: ${bad} azules sin justificar · ${low} contrastes < 4,5:1 en Grafito/Carbón`);
-process.exit(bad || low ? 1 : 0);
+
+// ---- 3) fran8 · Paleta de los 8 hot cues: sin repetidos, lejos (ΔE2000) de todos los colores de la onda en todos sus
+// estilos (bandas, clásica, clara, color del deck arriba, cabezal blanco) y con el número en negro legible (≥ 4,5:1)
+function lab(c) {
+  const f = (v) => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; };
+  const [R, G, B] = rgb(c).map(f);
+  const t = (v) => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116;
+  const X = t((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047), Y = t(R * 0.2126 + G * 0.7152 + B * 0.0722), Z = t((R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883);
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+function de2000(c1, c2) {
+  const [L1, a1, b1] = lab(c1), [L2, a2, b2] = lab(c2), rad = Math.PI / 180;
+  const Cm = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2, G = 0.5 * (1 - Math.sqrt(Cm ** 7 / (Cm ** 7 + 25 ** 7)));
+  const a1p = a1 * (1 + G), a2p = a2 * (1 + G), C1p = Math.hypot(a1p, b1), C2p = Math.hypot(a2p, b2);
+  const h1p = (Math.atan2(b1, a1p) / rad + 360) % 360, h2p = (Math.atan2(b2, a2p) / rad + 360) % 360;
+  let dh = h2p - h1p; if (C1p * C2p === 0) dh = 0; else if (dh > 180) dh -= 360; else if (dh < -180) dh += 360;
+  const dL = L2 - L1, dC = C2p - C1p, dH = 2 * Math.sqrt(C1p * C2p) * Math.sin(dh * rad / 2);
+  const Lm = (L1 + L2) / 2, Cmp = (C1p + C2p) / 2;
+  let hm = h1p + h2p; if (C1p * C2p !== 0) { if (Math.abs(h1p - h2p) > 180) hm += h1p + h2p < 360 ? 360 : -360; hm /= 2; }
+  const T = 1 - 0.17 * Math.cos((hm - 30) * rad) + 0.24 * Math.cos(2 * hm * rad) + 0.32 * Math.cos((3 * hm + 6) * rad) - 0.2 * Math.cos((4 * hm - 63) * rad);
+  const SL = 1 + 0.015 * (Lm - 50) ** 2 / Math.sqrt(20 + (Lm - 50) ** 2), SC = 1 + 0.045 * Cmp, SH = 1 + 0.015 * Cmp * T;
+  const RT = -2 * Math.sqrt(Cmp ** 7 / (Cmp ** 7 + 25 ** 7)) * Math.sin(60 * Math.exp(-(((hm - 275) / 25) ** 2)) * rad);
+  return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
+}
+const src = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const arr = (txt, name) => { const m = txt.match(new RegExp(`export const ${name} = \\[([^\\]]+)\\]`)); return m ? m[1].match(/#[0-9a-fA-F]{6}/g) : []; };
+const utilJs = src('src/js/util.js'), waveJs = src('src/js/ui/waveform.js');
+const CUES = arr(utilJs, 'CUE_COLORS'), DECKS = arr(utilJs, 'DECK_COLORS').slice(0, 2), DECKS_L = arr(utilJs, 'DECK_LIGHT').slice(0, 2);
+const tri = (name) => { const m = waveJs.match(new RegExp(`${name} = \\[(\\d+), (\\d+), (\\d+)\\]`)); return m ? '#' + m.slice(1).map(n => (+n).toString(16).padStart(2, '0')).join('') : null; };
+const clear = waveJs.match(/CLEAR_COLORS = \{ body: '(#[0-9a-f]{6})', punch: '(#[0-9a-f]{6})' \}/i) || [];
+const WAVE = { 'bombo (bandas)': tri('C_KICK'), 'bajo (bandas)': tri('C_BASS'), 'medios': tri('C_MID'), 'agudos': tri('C_HIGH'), 'graves (clásica)': tri('C_LOW'),
+  'Deck 1 (arriba)': DECKS[0], 'Deck 2 (arriba)': DECKS[1], 'Deck 1 claro': DECKS_L[0], 'Deck 2 claro': DECKS_L[1], 'cuerpo (clara)': clear[1], 'golpes (clara)': clear[2], 'cabezal': '#ffffff' };
+const MIN_WAVE = 15, MIN_CUES = 12;
+let cueBad = 0;
+console.log('Paleta de hot cues (ΔE2000; mínimo ' + MIN_WAVE + ' a la onda y ' + MIN_CUES + ' entre cues):');
+if (CUES.length !== 8 || new Set(CUES.map(c => c.toLowerCase())).size !== 8) { cueBad++; console.log('  REPETIDOS o no son 8:', CUES.join(' ')); }
+CUES.forEach((c, i) => {
+  const near = Object.entries(WAVE).filter(([, w]) => w).map(([k, w]) => [k, de2000(c, w)]).sort((a, b) => a[1] - b[1])[0];
+  const cueNear = CUES.map((o, j) => j === i ? null : [j + 1, de2000(c, o)]).filter(Boolean).sort((a, b) => a[1] - b[1])[0];
+  const txt = ratio('#000000', c);
+  const fail = near[1] < MIN_WAVE || cueNear[1] < MIN_CUES || txt < 4.5;
+  if (fail) cueBad++;
+  console.log(`  ${fail ? 'MAL ' : 'ok  '} ${i + 1} ${c}  onda: ${near[1].toFixed(1)} (${near[0]}) · otro cue: ${cueNear[1].toFixed(1)} (el ${cueNear[0]}) · número en negro ${txt.toFixed(1)}:1`);
+});
+console.log(`Resultado: ${bad} azules sin justificar · ${low} contrastes < 4,5:1 en Grafito/Carbón · ${cueBad} problemas en la paleta de cues`);
+process.exit(bad || low || cueBad ? 1 : 0);

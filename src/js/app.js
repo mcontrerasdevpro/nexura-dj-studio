@@ -1,7 +1,8 @@
 // Nexura DJ Studio — aplicación principal
 import { Emitter, el, $, toast, debounce, fmtTime, clamp } from './util.js';
 import { platform, isDesktop } from './platform.js';
-import { AudioEngine } from './audio/engine.js';
+import { AudioEngine, encodeWav } from './audio/engine.js';
+import { Mp3Stream, mp3Available, recFormatOf, recKbpsOf } from './audio/mp3.js';
 import { Deck, RANGES } from './audio/deck.js';
 import { SyncManager, SYNC_TICK_MS } from './audio/sync.js';
 import { FxUnit, EFFECTS, BEAT_VALUES } from './audio/fx.js';
@@ -34,8 +35,9 @@ import { normalize, dominantBpm } from './audio/grid.js';
 import { findAttack, findKickAttack, gridOffset, gridOffsetBad } from './audio/attack.js';
 import { planFxRouting } from './audio/fx-routing.js';
 import { parseRequest, planSet } from './ai/prompt.js';
-import { WaveDetail } from './ui/waveform.js';
+import { WaveDetail, WAVE_ZOOM_MIN, WAVE_ZOOM_MAX } from './ui/waveform.js';
 import { SettingsUI } from './ui/settings-ui.js';
+import { WaveCalib } from './ui/wave-calib.js';
 import { btn } from './ui/controls.js';
 import { Feedback } from './ui/feedback.js';
 import { PerfDiag } from './ui/perf-diag.js';
@@ -71,6 +73,10 @@ const DEFAULTS = {
   // posición del cabezal en la onda de detalle (left 25 % | third 33 % | center 50 %) y sensibilidad del
   // plato y de la onda con el ratón (low | normal | high)
   playheadPos: 'left', platterSensitivity: 'normal',
+  // fran8: estilo de la onda (clear = golpes marcados | bands = por bandas, rc.12 | classic = rc.11)
+  waveStyle: 'clear',
+  // fran8: grabación en MP3 320 kbps por defecto (o 192, o WAV)
+  recFormat: 'mp3', recKbps: 320,
   // vista de la pantalla: «mix» (Mezcla, la de siempre) o «lib» (Biblioteca: decks compactos arriba y la
   // biblioteca ocupa el resto); densidad de la tabla: auto (Compacta solo en la vista Biblioteca) | normal | compact
   // rc.9: la vista Biblioteca es la de serie; viewDefaultV2 = ya se ha aplicado la migración única (a partir de ahí
@@ -470,6 +476,7 @@ class App extends Emitter {
       if (d.track === t) this.waves[i].setWave(w);
     }));
     this.settingsUI = new SettingsUI(this);
+    this.waveCalibUI = new WaveCalib(this); // fran8: calibrar el desfase de la onda de oído
     // barra superior
     if (this.info.isBeta) $('#topbar .logo').appendChild(el('span', { class: 'beta-badge', title: 'Versión ' + this.info.version }, /-rc/i.test(this.info.version) ? 'RC' : 'BETA'));
     this.feedbackBtn = btn('💬 SUGERENCIAS', { cls: 'small feedback-btn', title: 'Enviar un informe de error o una sugerencia a NexuraIA', onClick: () => this.feedback.open() });
@@ -477,7 +484,7 @@ class App extends Emitter {
     this.helpBtn.setAttribute('aria-label', 'Ayuda');
     // REC: en la vista Mezcla graba; en la vista Biblioteca abre o cierra la franja de grabación (que tiene
     // su botón de grabar). F9 graba en las dos
-    this.recBtn = btn('● REC', { cls: 'rec', onClick: () => (this.screenView === 'lib' ? this.togglePanel('rec') : this.toggleRecord()), title: 'Grabar la sesión (WAV)' });
+    this.recBtn = btn('● REC', { cls: 'rec', onClick: () => (this.screenView === 'lib' ? this.togglePanel('rec') : this.toggleRecord()), title: 'Grabar la sesión (MP3 o WAV: Ajustes → Audio → Grabación)' });
     this.recTime = el('span', { class: 'rec-time' }, '');
     this.midiStatus = el('span', { class: 'status-pill' }, 'MIDI');
     this.outStatus = el('span', { class: 'status-pill' }, 'AUDIO');
@@ -505,10 +512,18 @@ class App extends Emitter {
     this.loadUI = new LoadUI(this);
     $('#top-right').append(this.live.btn, this.feedbackBtn, this.autoplayUI.ind, this.autoplayUI.topBtn, this.automixBtn, this.laptopToggle, this.viewToggle, this.mixerToggle, this.fxToggle, this.samplerToggle, this.recBtn, this.recTime, this.loadUI.pill, this.outStatus, this.midiStatus,
       this.helpBtn, this.fsBtn, btn('⚙', { cls: 'small icon', title: 'Ajustes', onClick: () => this.settingsUI.open() }), this.clock);
+    // fran8: entre − y + se ve cuánto tema cabe en la onda (de 1,5 s a 4 min); la rueda del ratón sobre la onda también hace zoom
+    this.zoomLabel = el('span', { class: 'wave-zoom-lbl', id: 'wave-zoom-lbl', title: 'Tiempo de tema que se ve en la onda. Rueda del ratón sobre la onda: zoom' });
+    this.showZoomLabel = () => {
+      const z = this.waveZoomOf(this.waveZoomLinked ? 0 : this.lastDeckTouched ?? 0);
+      this.zoomLabel.textContent = z < 60 ? `${z < 10 ? z.toFixed(1).replace('.', ',') : Math.round(z)} s` : `${Math.floor(z / 60)}:${String(Math.round(z % 60)).padStart(2, '0')}`;
+    };
     $('#wave-zoom').append(
-      btn('−', { cls: 'micro', title: 'Alejar la forma de onda (tecla −)', onClick: () => this.zoomWaves(1.25) }),
-      btn('+', { cls: 'micro', title: 'Acercar la forma de onda (tecla +)', onClick: () => this.zoomWaves(1 / 1.25) }));
+      btn('−', { cls: 'micro', title: 'Alejar la forma de onda: ver más tema, hasta 4 min (tecla − o rueda del ratón sobre la onda)', onClick: () => this.zoomWaves(1.25) }),
+      this.zoomLabel,
+      btn('+', { cls: 'micro', title: 'Acercar la forma de onda (tecla + o rueda del ratón sobre la onda)', onClick: () => this.zoomWaves(1 / 1.25) }));
     this.applyWaveZoom();
+    this.showZoomLabel();
     this.setScreenView(this.screenView, false);
     this.decks.forEach(d => d.on('track', () => this.updateWaveRows()));
     this.midiStatus.addEventListener('click', () => this.settingsUI.open('midi'));
@@ -558,22 +573,24 @@ class App extends Emitter {
   // Zoom guardado: `waveZoom` (todos los decks) o `waveZoomDecks[i]` (independiente por deck)
   waveZoomOf(i) {
     const z = this.waveZoomLinked ? this.settings.waveZoom : (this.settings.waveZoomDecks || [])[i] ?? this.settings.waveZoom;
-    return clamp(Number(z) || 6, 1.5, 40);
+    return clamp(Number(z) || 6, WAVE_ZOOM_MIN, WAVE_ZOOM_MAX);
   }
   applyWaveZoom() { this.decks.forEach((_, i) => this.deckWaves(i).forEach(w => w.setZoom(this.waveZoomOf(i)))); }
   // factor > 1 = alejar. Enlazado (por defecto): cambia a la vez en todos los decks; independiente: solo en
-  // el deck indicado (rueda sobre su onda) o, con los botones y el teclado, en el último deck tocado
+  // el deck indicado (rueda sobre su onda) o, con los botones y el teclado, en el último deck tocado.
+  // fran8: hasta 4 min a la vista (antes 40 s) para preparar mezclas largas; el zoom de cerca no cambia
   zoomWaves(factor, deckIdx = null) {
     if (this.waveZoomLinked) {
-      this.settings.waveZoom = clamp(this.waveZoomOf(deckIdx ?? 0) * factor, 1.5, 40);
+      this.settings.waveZoom = clamp(this.waveZoomOf(deckIdx ?? 0) * factor, WAVE_ZOOM_MIN, WAVE_ZOOM_MAX);
     } else {
       const i = deckIdx ?? this.lastDeckTouched ?? 0;
       const zs = (this.settings.waveZoomDecks || []).slice();
-      zs[i] = clamp(this.waveZoomOf(i) * factor, 1.5, 40);
+      zs[i] = clamp(this.waveZoomOf(i) * factor, WAVE_ZOOM_MIN, WAVE_ZOOM_MAX);
       this.settings.waveZoomDecks = zs;
     }
     this.applyWaveZoom();
     this.saveSettingsSoon();
+    this.showZoomLabel?.();
   }
 
   showStartOverlay() {
@@ -1378,14 +1395,32 @@ class App extends Emitter {
   // ------------------------------------------------------------------ grabación
   async toggleRecord() {
     if (!this.engine.recording) {
-      this.engine.startRecording();
-      toast('Grabando la sesión…', 'ok');
+      // fran8: en MP3 se codifica mientras se graba, en un Worker (otro hilo: no carga el audio en directo)
+      const sr = this.engine.ctx.sampleRate, mp3 = recFormatOf(this.settings) === 'mp3' && mp3Available(sr);
+      this.engine.startRecording(mp3 ? new Mp3Stream(sr, recKbpsOf(this.settings)) : null);
+      toast(`Grabando la sesión${mp3 ? ` (MP3 ${recKbpsOf(this.settings)} kbps)` : ' (WAV)'}…`, 'ok');
     } else {
-      const wav = await this.engine.stopRecording();
+      const raw = await this.engine.stopRecording(true);
       this.recTime.textContent = '';
       // nombre de la mezcla (franja de grabación) + fecha y hora, para no sobrescribir una grabación anterior
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-      const name = (this.recStrip?.mixName() || 'Nexura-set') + '-' + stamp;
+      let name = (this.recStrip?.mixName() || 'Nexura-set') + '-' + stamp;
+      let wav = null;
+      if (raw.stream) {
+        const t0 = performance.now();
+        this.recBusy = true; this.recStrip?.refresh();
+        try {
+          wav = await raw.stream.finish();
+          name += '.mp3';
+          this.feedback?.log('INFO', 'grabacion', `MP3 ${raw.stream.kbps} kbps cerrado en ${Math.round(performance.now() - t0)} ms`);
+        } catch (e) {
+          // el audio en bruto sigue aquí: se guarda en WAV
+          this.feedback?.log('WARN', 'grabacion', 'No se pudo guardar en MP3 (' + ((e && e.message) || e) + '): se guarda en WAV');
+          toast('No se ha podido guardar en MP3: se guarda en WAV', 'warn', 8000);
+          wav = encodeWav(raw.chunks, raw.sr);
+        }
+        this.recBusy = false;
+      } else wav = encodeWav(raw.chunks, raw.sr);
       // rc.10: si no se puede guardar (disco lleno, carpeta sin permiso…) la grabación no se pierde: se avisa siempre
       // (también en directo) y se ofrece guardarla en otra carpeta
       let file, fallback;

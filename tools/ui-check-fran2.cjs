@@ -117,7 +117,7 @@ app.whenReady().then(async () => {
   const opts = await js(win, `(() => { const p = document.querySelector('#set-playhead'), s = document.querySelector('#set-platter-sens'); return { p: p && [...p.options].map(o => o.textContent), pv: p && p.value, s: s && [...s.options].map(o => o.textContent), sv: s && s.value }; })()`);
   check('Ajustes → Reproducción: «Posición del cabezal» Izquierda (25 %) / Un tercio (33 %) / Centro (50 %), en «Izquierda (25 %)»',
     JSON.stringify(opts.p) === JSON.stringify(['Izquierda (25 %)', 'Un tercio (33 %)', 'Centro (50 %)']) && opts.pv === 'left', opts);
-  check('Ajustes → Reproducción: «Sensibilidad del plato y de la onda» Baja / Normal / Alta, en «Normal»',
+  check('Ajustes → Reproducción: «Sensibilidad del plato» Baja / Normal / Alta, en «Normal»',
     JSON.stringify(opts.s) === JSON.stringify(['Baja', 'Normal', 'Alta']) && opts.sv === 'normal', opts);
   await shot(win, '1280x800-00-ajustes');
   const FR = { left: 0.25, third: 1 / 3, center: 0.5 };
@@ -181,8 +181,9 @@ app.whenReady().then(async () => {
     for (let k = 1; k <= 30; k++) { win.webContents.sendInputEvent({ type: 'mouseMove', x: pWave.x - k, y: pWave.y, modifiers: ['leftButtonDown'] }); await wait(8); }
     win.webContents.sendInputEvent({ type: 'mouseUp', x: pWave.x - 30, y: pWave.y, button: 'left', clickCount: 1 });
   });
-  const expMs = 27 * 6000 / (await js(win, `document.querySelector('#wave0').clientWidth`));
-  check('Arrastrar 30 px la onda parado sí mueve la pista, proporcional (27 px tras la zona muerta)', Math.abs(r.ms - expMs) < expMs * 0.15, { ...r, esperado: +expMs.toFixed(1) });
+  // fran8: se cuenta desde donde se pulsó (los 30 px), un píxel = lo que representa con el zoom
+  const expMs = 30 * 6000 / (await js(win, `document.querySelector('#wave0').clientWidth`));
+  check('Arrastrar 30 px la onda parado sí mueve la pista, proporcional (30 px exactos)', Math.abs(r.ms - expMs) < expMs * 0.1, { ...r, esperado: +expMs.toFixed(1) });
 
   report.errors = report.errors.filter(e => !/favicon|ERR_FILE_NOT_FOUND|youtube/i.test(e));
   check('Sin errores en la consola', !report.errors.length, { errors: report.errors.slice(0, 5) });

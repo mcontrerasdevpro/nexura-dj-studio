@@ -1,6 +1,6 @@
 // Controlador de deck: transporte, cue, hot cues, loops, roll, slicer, beat jump,
 // pitch play, slip, censor, sync, keylock, scratch y modo YouTube.
-import { Emitter, clamp, CUE_COLORS, camelotShift, copyChannel } from '../util.js';
+import { Emitter, clamp, CUE_COLORS, camelotShift, copyChannel, migrateCueColors } from '../util.js';
 import { YTSource } from '../youtube/youtube.js';
 import { STEMS, STEM_PRESETS } from './stems.js';
 import * as Grid from './grid.js';
@@ -24,6 +24,11 @@ export const PITCH_FINE = 0.01;               // BPM por pulsación del pitch fi
 export const ATTACK_WIN = 0.03;               // con Q, un cue se pega al golpe si está a menos de 30 ms de la línea
 export const KICK_WIN_BEATS = 0.25;           // fran7: y a un bombo si está a menos de ¼ de beat
 export const DISPLAY_LAG = 0.0167;            // fran7: un fotograma (60 Hz) entre dibujar la onda y verla
+// fran8 · «Desfase de la onda (ms)»: de −500 a +500 (rc.12: −150…150 en el campo, pero un valor escrito a mano fuera
+// del rango se guardaba tal cual y sin avisar). + = la onda se dibuja más tarde (si va por delante del sonido)
+export const WAVE_OFFSET_MAX = 500;
+export const clampWaveOffset = (v) => clamp(Math.round(Number(v) || 0), -WAVE_OFFSET_MAX, WAVE_OFFSET_MAX);
+export const waveOffsetSec = (s) => clampWaveOffset(s && s.waveOffsetMs) / 1000;
 const YT_SYNC_MSG = 'SYNC no está disponible con vídeos de YouTube: el reproductor oficial no permite ajustar el tempo ni la fase con precisión. Iguala el tempo con el pitch.';
 // posición dentro de un periodo P (beats; 1 = fase del beat, 4 = posición en el compás) y diferencia llevada a ±P/2
 const fracP = (x, P) => ((x % P) + P) % P;
@@ -108,7 +113,14 @@ export class Deck extends Emitter {
     // sq (fran7): número del último salto que ha hecho el worklet. Un informe de antes de un salto pedido (llega
     // 1-6 ms tarde) traería la posición vieja: se ignora y se sigue con la estimada. Antes, tras realinear la fase,
     // ese informe viejo volvía a dar el error de antes y el sync podía saltar otra vez (o guardar un desfase falso).
-    if (m.t === 's') { if (m.sq != null && m.sq < (this._seekSeq || 0)) return; this.st = { pos: m.pos / this.sr, sp: m.sp, at: performance.now(), f: m.f, lat: m.lat || 0 }; }
+    if (m.t === 's') {
+      if (m.sq != null && m.sq < (this._seekSeq || 0)) return;
+      this.st = { pos: m.pos / this.sr, sp: m.sp, at: performance.now(), f: m.f, lat: m.lat || 0 };
+      // fran8: historial de ~2 s para dibujar lo que suena (visualTime)
+      const h = this._hist || (this._hist = []);
+      h.push({ at: this.st.at, pos: this.st.pos, sp: this.st.sp });
+      if (h.length > 400) h.splice(0, h.length - 280);
+    }
     else if (m.t === 'ended') { this.playing = false; this.emit('state'); }
     // rc.10: tiempo de proceso del worklet (medidor de carga, live/load-core.js)
     else if (m.t === 'load') this.app.loadMeter?.deckReport(this.idx, m.busy, m.audio);
@@ -127,17 +139,59 @@ export class Deck extends Emitter {
   // (20-65 ms según la tarjeta y el ajuste «Latencia») y, con key lock, su retardo medio; el fotograma se ve ~1
   // refresco después de dibujarlo (DISPLAY_LAG). Antes la onda dibujaba `time`: con lo que suena no cuadraba.
   // Ajustes → Audio → «Desfase de la onda (ms)» suma un ajuste manual (tarjetas o pantallas que mienten).
-  outputLag() {
+  // fran8: el ajuste se lee en cada fotograma (se aplica al momento) y se limita a ±WAVE_OFFSET_MAX ms
+  outputLag(display = true) {
     const ctx = this.engine.ctx, s = this.app.settings;
     const dev = ((ctx && ctx.baseLatency) || 0) + ((ctx && ctx.outputLatency) || 0);
-    return dev - DISPLAY_LAG + (Number(s.waveOffsetMs) || 0) / 1000;
+    return dev - (display ? DISPLAY_LAG : 0) + waveOffsetSec(s);
   }
-  get visualTime() {
+  // fran8 · La posición dibujada es la que el worklet procesó hace `lag` segundos (historial de sus informes), no
+  // `time − velocidad × lag` (rc.12). Con la fórmula de rc.12 el retraso solo existía con la pista en movimiento: al
+  // pausar, la onda saltaba de golpe `lag` hacia delante (con el desfase de Fran, −500 ms, 368 ms) y al «parar justo
+  // antes del golpe» no cuadraba nada; arrastrando (la velocidad cambia mucho) temblaba. Ahora, al pausar, la onda
+  // sigue lo que aún suena (la cola de la tarjeta) y se para donde se para el sonido. Tras un salto pedido (cue, clic
+  // en la vista general…) se dibuja ya en su sitio. Sin historial, o con un retraso total negativo, como en rc.12.
+  _posAgo(lag) {
     const t = this.time;
-    if (this.isYT || !this.st.sp) return t;
-    const sr = (this.engine.ctx && this.engine.ctx.sampleRate) || this.sr;
-    return clamp(t - this.st.sp * (this.outputLag() + (this.st.lat || 0) / sr), 0, this.duration);
+    if (this.isYT || !this.track) return t;
+    const now = performance.now(), h = this._hist, target = now - lag * 1000;
+    if (lag <= 0) {
+      // retraso total negativo (desfase muy negativo: se dibuja por delante de lo procesado). Al parar, la onda tiene
+      // que volver atrás: en 250 ms, no de golpe
+      const sp = this.st.sp;
+      if (Math.abs(sp) > 0.01) { this._lastSp = sp; this._spAt = now; return clamp(t - sp * lag, 0, this.duration); }
+      const k = this._spAt ? Math.max(0, 1 - (now - this._spAt) / 250) : 0;
+      return clamp(t - (this._lastSp || 0) * lag * k, 0, this.duration);
+    }
+    if (!h || !h.length || h[0].at > target) return clamp(t - this.st.sp * lag, 0, this.duration);
+    let i = h.length - 1;
+    while (i > 0 && h[i].at > target) i--;
+    // a velocidad constante y sin saltos desde `target`: en línea recta desde el último informe (como con el retraso
+    // negativo). Interpolar entre informes antiguos arrastra el desfase con que llega cada mensaje del worklet (2-7 ms):
+    // al cruzar el retraso 0 (desfase muy negativo) la onda no empalmaba y el ajuste no se desplazaba exacto
+    let steady = true;
+    for (let k = i; k < h.length - 1 && steady; k++) {
+      const pred = h[k].pos + h[k].sp * (h[k + 1].at - h[k].at) / 1000;
+      steady = Math.abs(h[k].sp - this.st.sp) < 1e-3 && Math.abs(h[k + 1].pos - pred) < 0.03;
+    }
+    if (steady) return clamp(t - this.st.sp * lag, 0, this.duration);
+    const a = h[i], b = h[i + 1];
+    let p;
+    if (!b) p = a.pos + a.sp * Math.min((target - a.at) / 1000, 0.05);
+    else {
+      // entre dos informes: interpolado; si entre ellos hubo un salto (vuelta de loop, realinear la fase), desde el anterior
+      const pred = a.pos + a.sp * (b.at - a.at) / 1000;
+      p = Math.abs(b.pos - pred) < 0.03 ? a.pos + (b.pos - a.pos) * ((target - a.at) / Math.max(1e-3, b.at - a.at)) : a.pos + a.sp * (target - a.at) / 1000;
+    }
+    return clamp(p, 0, this.duration);
   }
+  _totalLag(display) {
+    const sr = (this.engine.ctx && this.engine.ctx.sampleRate) || this.sr;
+    return this.outputLag(display) + (this.st.lat || 0) / sr;
+  }
+  get visualTime() { return this._posAgo(this._totalLag(true)); }
+  // fran8 · lo que se OYE ahora (sin el fotograma de la pantalla): para poner un cue o un loop sonando donde se oye
+  get heardTime() { return this.playing || this.st.sp ? this._posAgo(this._totalLag(false)) : this.time; }
   // BPM en la posición actual (con beatgrid de marcas puede variar a lo largo de la pista)
   get bpm() {
     const t = this.track; if (!t || !t.bpm) return 0;
@@ -226,6 +280,9 @@ export class Deck extends Emitter {
     this.cuePoint = 0;
     this._gridDrag = null; this.gridEditing = false; // el modo «Editar grid» es de la pista que había
     this.st = { pos: 0, sp: 0, at: performance.now() };
+    this._hist = [];
+    // fran8: cues con el color por defecto de la paleta de antes → el color nuevo de su pad (el pad y la onda iguales)
+    if (t && !this.isYT && migrateCueColors(t.cues) && !this.app.library?.protected) this.app.library?.update?.(t.id, { cues: t.cues });
     // Auto-gain a partir del RMS analizado
     if (this.app.settings.autoGain && t.rmsDb != null && !this.isYT) {
       const g = clamp(-14 - t.rmsDb, -12, 12);
@@ -375,6 +432,7 @@ export class Deck extends Emitter {
     else this.send({ t: 'seek', v: t * this.sr, xf, sq: this.nextSeekSeq() });
     // posición conocida desde ya (hasta el próximo informe del worklet): sin muestra de audio de referencia
     this.st = { pos: t, sp: this.st.sp, at: performance.now(), f: undefined, lat: this.st.lat || 0 };
+    this._hist = []; // fran8: un salto pedido se dibuja ya en su sitio (no lo que aún suena de antes)
     if (!keepSlip) this.emit('seek');
   }
   nextSeekSeq() { this._seekSeq = (this._seekSeq || 0) + 1; return this._seekSeq; }
@@ -670,6 +728,18 @@ export class Deck extends Emitter {
     else this.seek(this.time + revs * SEC_PER_REV * 0.5);
   }
   scratchBySeconds(sec) { if (!this.isYT) this.send({ t: 'scratchDelta', v: sec * this.sr }); }
+  // fran8 · Llevar la onda con la mano («como sujetar un vinilo», pero sin frenarlo): mientras se arrastra, la pista
+  // se mueve exactamente lo que se mueve el ratón y SE OYE (scratch suave), sonando y parado. Sonando, sujetarla sin
+  // moverla no la para (antes, en modo vinilo, se paraba y se perdía el compás); al soltar sigue desde ahí. Parado,
+  // se queda donde se deja (colocar el primer golpe de oído). No depende del botón VINYL.
+  waveTouch(on) {
+    if (!this.track || this.isYT || !!on === !!this.scratching) return;
+    this.scratching = !!on;
+    this.lastNudgeAt = performance.now();
+    if (on) { if (this.slip && this.playing) this.slipBegin(); this.send({ t: 'scratch', v: true, ride: true }); }
+    else { this.send({ t: 'scratch', v: false }); if (this.slip) this.slipEnd(); }
+    this.emit('state');
+  }
 
   // ---------------------------------------------------------------- hot cues
   saveCues() { this.app.library.update(this.track.id, { cues: this.track.cues, loops: this.track.loops, cueLoops: this.track.cueLoops }); this.emit('cues'); }
@@ -689,7 +759,8 @@ export class Deck extends Emitter {
       this.saveCues();
       this.app.toast(`Cue Loop ${n + 1} guardado (${this.loopLabel(this.loop.e - this.loop.s)})`);
     } else {
-      const t = this.cueTime(this.time, free);
+      // fran8: sonando, el cue va a lo que SE OYE al pulsar (no a lo procesado, 20-130 ms después según la tarjeta)
+      const t = this.cueTime(this.heardTime, free);
       this.track.cues[n] = { t, color: CUE_COLORS[n % CUE_COLORS.length], name: '' };
       this.saveCues();
     }
@@ -795,7 +866,7 @@ export class Deck extends Emitter {
   // «Mover aquí»: a la posición que suena (con Q, al beat o al golpe más cercano)
   moveCueHere(n, free = false) {
     if (!this.track || !this.track.cues[n]) return false;
-    return this.moveCue(n, this.time, { free });
+    return this.moveCue(n, this.heardTime, { free });
   }
   // ◂ / ▸ 1 beat (sigue el grid, también si es variable)
   moveCueBeats(n, dir) {
@@ -820,8 +891,12 @@ export class Deck extends Emitter {
     if (!this.track) return;
     if (this.loop.on && Math.abs(this.beatsBetween(this.loop.s, this.loop.e) - beats) < 1e-3) { this.loopOff(); return; }
     this.loopBeats = beats;
-    const now = this.time;
-    const s = this.app.settings.quantize && this.bpm ? this.floorBeat(now, Math.min(1, beats)) : now;
+    // fran8: loop «al oído» desde lo que SE OYE al pulsar. Con Q y loops de 1 beat o más, el beat más cercano a lo que
+    // se oye (pulsar justo antes del golpe también vale: el loop empieza en ese golpe, no en el anterior); antes se
+    // tomaba el beat anterior a lo procesado, que va 20-130 ms por delante. Rolls (< 1 beat): como siempre
+    const heard = this.playing ? this.heardTime : this.time;
+    let s = heard;
+    if (this.app.settings.quantize && this.bpm) s = beats >= 1 ? this.nearestBeat(heard) : this.floorBeat(this.time, beats);
     this.setLoop(s, s + this.beatsSec(beats, s), true);
   }
   loopSize(d) { // d = ±1 → ½ / ×2

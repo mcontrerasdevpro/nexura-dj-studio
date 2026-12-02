@@ -20,7 +20,10 @@ import * as Grid from '../audio/grid.js';
 
 // v5 (fran7): cue 1 en el primer bombo de verdad; numerados en el orden en que suenan (1, 2, 3, 4, sin huecos) y
 // con el número del pad; como mucho 3 en temas sin breaks claros
-export const AUTO_CUE_VERSION = 5;
+// v6 (fran8): mismos puntos que la v5; el color es el del pad (paleta nueva sin colores de la onda). Subir la versión
+// hace que los automáticos de antes (v3-v5, con nombres «Drop», «Intro»… o colores por tipo) se rehagan al cargar el
+// tema; los del usuario (sin `auto`) no se tocan
+export const AUTO_CUE_VERSION = 6;
 export const AUTO_CUE_SLOTS = ['beat', 'rise', 'main', 'exit'];
 export const AUTO_CUE_LABELS = { beat: 'Beat', rise: 'Subidón', main: 'Principal', exit: 'Salida' };
 // (nombres de la v4, con el número fijo de su pad; solo para reconocerlos)
@@ -387,7 +390,9 @@ export function mergeAutoCues(cues, points, colors) {
     let slot = next; while (slot < 8 && out[slot]) slot++;
     if (slot >= 8) break;
     const label = p.label || AUTO_CUE_LABELS[p.type] || String(p.name || '').replace(/^\d+\s+/, '');
-    out[slot] = { t: p.t, color: colors[p.type], name: `${slot + 1} ${label}`, auto: true, autoV: AUTO_CUE_VERSION };
+    // fran8: con una lista de colores (CUE_COLORS), el del pad; con un mapa por tipo, como antes
+    const color = Array.isArray(colors) ? colors[slot % colors.length] : colors[p.type];
+    out[slot] = { t: p.t, color, name: `${slot + 1} ${label}`, auto: true, autoV: AUTO_CUE_VERSION };
     next = slot + 1; n++;
   }
   return { cues: out, n };

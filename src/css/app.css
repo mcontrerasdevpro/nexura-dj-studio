@@ -1716,3 +1716,33 @@ body:has(.midi-notice) .load-notice { bottom: 76px; }
 @media (max-width: 1400px) { #top-right { gap: 3px; } #top-right .btn.small { padding-inline: 5px; } #top-right .status-pill { padding-inline: 6px; } }
 #top-right .status-pill.load-pill, #top-right .btn.live-btn { flex: none; }
 .load-pop { width: 350px; } .load-pop .lp-row span { white-space: nowrap; flex: none; }
+
+/* 20. fran8 (rc.13) ------------------------------------------------------------------------------------------- */
+/* desfase de la onda: −10 [campo] ms +10 · Calibrar; aviso si se recorta */
+.wave-off .num-in { width: 70px; }
+.wave-off-note { flex-basis: 100%; color: var(--muted); font-size: 11.5px; }
+.wave-off-note.warn { color: var(--warn); }
+.wave-off-note:empty { display: none; }
+/* barra flotante del calibrado, sobre las ondas */
+.calib-bar { position: fixed; z-index: 900; top: 46px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 24px)); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 9px 12px; background: var(--panel3); border: 1px solid var(--accent); border-left: 4px solid var(--accent); border-radius: 6px; box-shadow: 0 12px 34px rgba(0, 0, 0, .6); font-size: 12.5px; color: var(--text); }
+.calib-bar .calib-help { flex: 1 1 320px; color: var(--muted); }
+.calib-bar .wave-off { flex: none; }
+/* temas ya puestos: en esta sesión (✓ en verde, clara) y alguna vez (✓ tenue) */
+.st.played-now { color: #06210f; background: var(--ok); border-radius: 3px; font-size: 11px; }
+.st.played-ever { color: var(--muted); font-weight: 700; opacity: .75; }
+/* buscador: más grande y claro (fran8), con «Todo · Esta carpeta» pegado */
+.search-box { flex: 1 1 240px; min-width: 220px; display: flex; align-items: center; gap: 6px; }
+.lib-toolbar .search-box input.search { flex: 1; min-width: 150px; height: 32px; padding: 5px 10px; font-size: 14px; border: 1px solid var(--line2); border-radius: 6px; background: var(--field); color: var(--text); }
+.lib-toolbar .search-box input.search:focus { border-color: var(--sel-line); outline: 2px solid var(--sel-bar); outline-offset: 0; }
+#library.dense .lib-toolbar .search-box input.search { height: 30px; padding: 4px 10px; font-size: 13.5px; }
+.search-scope { flex: none; display: inline-flex; border: 1px solid var(--side-btn-line); border-radius: 6px; overflow: hidden; }
+.scope-btn { all: unset; box-sizing: border-box; padding: 0 7px; height: 30px; line-height: 30px; font-size: 11.5px; font-weight: 700; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.scope-btn + .scope-btn { border-left: 1px solid var(--side-btn-line); }
+.scope-btn:hover { background: var(--hover); color: var(--text); }
+.scope-btn.on { background: var(--sel); color: var(--sel-text); }
+.scope-btn:focus-visible { outline: 2px solid var(--sel-bar); outline-offset: -2px; }
+#library.dense .scope-btn { height: 28px; line-height: 28px; }
+#library.global-search .view-title { color: var(--sel-text); }
+.c-origin { color: var(--muted); }
+/* zoom de la onda: cuánto tema se ve, entre − y + */
+.wave-zoom-lbl { min-width: 30px; padding: 1px 2px; border-radius: 3px; background: rgba(0, 0, 0, .6); color: var(--text); font: 700 9.5px var(--mono); text-align: center; line-height: 13px; }
