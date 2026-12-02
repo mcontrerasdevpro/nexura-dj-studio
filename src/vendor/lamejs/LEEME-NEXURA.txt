@@ -1,5 +1,5 @@
-lamejs 1.2.1 — codificador MP3 (puerto a JavaScript de LAME 3.98.4)
-=====================================================================
+lamejs 1.2.1 — LGPL — codificador MP3 (puerto a JavaScript de LAME 3.98.4)
+==========================================================================
 
 Para qué: grabar la mezcla en MP3 (Ajustes → Audio → Grabación → «Formato»). Se usa al TERMINAR de grabar, en un
 Web Worker aparte (src/js/audio/mp3-worker.js): no toca el hilo de audio ni la interfaz mientras se pincha.

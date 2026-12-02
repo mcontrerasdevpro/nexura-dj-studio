@@ -1260,7 +1260,9 @@ function registerIpc() {
   // Grabación: en la carpeta elegida (Ajustes o franja de grabación) o, si no hay, en la de siempre. Si la
   // elegida ya no existe o no se puede escribir en ella, se guarda en la de siempre y se avisa (fallback)
   ipcMain.handle('rec:save', async (_e, data, name, dir) => {
-    const safe = String(name || 'Nexura-set').replace(/[^a-z0-9 _.-]/gi, '_');
+    // rc.14: las tildes se quitan («Sesión» → «Sesion») en lugar de cambiarse por «_»; el resto de caracteres que no
+    // sean letras, cifras, espacio, «_», «.» o «-» (los no válidos en Windows, entre ellos) siguen pasando a «_»
+    const safe = String(name || 'Nexura-set').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 _.-]/gi, '_');
     const fname = /\.(wav|mp3)$/i.test(safe) ? safe : safe + '.wav'; // fran8: también MP3
     const buf = Buffer.from(data);
     const custom = typeof dir === 'string' && dir && path.isAbsolute(dir) ? dir : '';

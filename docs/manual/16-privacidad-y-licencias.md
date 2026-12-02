@@ -25,7 +25,7 @@ Solo se envía algo a internet si tú lo pides o lo permites:
 Nexura DJ Studio se apoya en software libre, entre otros:
 
 - **Electron** (licencia MIT), la base de la app de escritorio.
-- **lamejs** (licencia **LGPL**), el codificador que guarda tus grabaciones en MP3. Se usa sin modificar, como un archivo aparte que la app carga al guardar en MP3; su licencia completa se incluye con la app, junto a ese archivo.
+- **lamejs 1.2.1** (licencia **LGPL**), el codificador que guarda tus grabaciones en MP3. Se usa sin modificar, como un archivo aparte que la app carga al guardar en MP3; su licencia completa se incluye con la app, junto a ese archivo, y aparece en **Licencias de terceros**.
 - El motor de **stems** (Demucs, licencia MIT) y Python, que se descargan solo si instalas los stems.
 
 ## Contacto

@@ -572,6 +572,15 @@ body:not([data-wave-layout="deck"]) .deck-clock { width: auto; height: auto; fle
 .fx-sel { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--btn-line); border-radius: var(--radius); font-size: 10.5px; padding: 2px 3px; }
 .fxslot-ctl { display: flex; align-items: center; gap: 4px; flex: none; }
 .fxslot-ctl .knob-label { display: none; }
+/* rc.14 · Por debajo de 1920 px los tres efectos no caben en una línea con la cabecera y los presets y los selectores
+   se quedaban sin sitio para el nombre: la unidad pasa a dos filas (FX n + destino | presets, BEATS y MIX arriba;
+   los tres efectos abajo, con todo el ancho). A ≤ 760 px ya va en una columna (más abajo). */
+@media (min-width: 761px) and (max-width: 1919px) {
+  .fxunit { height: auto; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'head side' 'slots slots'; row-gap: 2px; padding: 2px 8px 4px; }
+  .fx-head { grid-area: head; }
+  .fx-side { grid-area: side; justify-self: end; }
+  .fx-slots { grid-area: slots; }
+}
 .btn.fxon.on { background: color-mix(in srgb, var(--fx) 35%, var(--panel3)); border-color: var(--fx); box-shadow: 0 0 8px color-mix(in srgb, var(--fx) 55%, transparent); }
 .fx-side { display: flex; align-items: center; gap: 8px; }
 .fx-side .knob-label { font-size: 8px; }

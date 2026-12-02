@@ -1,5 +1,5 @@
 // Nexura DJ Studio — aplicación principal
-import { Emitter, el, $, toast, debounce, fmtTime, clamp } from './util.js';
+import { Emitter, el, $, toast, debounce, fmtTime, clamp, waveZoomKey, recStamp } from './util.js';
 import { platform, isDesktop } from './platform.js';
 import { AudioEngine, encodeWav } from './audio/engine.js';
 import { Mp3Stream, mp3Available, recFormatOf, recKbpsOf } from './audio/mp3.js';
@@ -1411,9 +1411,9 @@ class App extends Emitter {
     } else {
       const raw = await this.engine.stopRecording(true);
       this.recTime.textContent = '';
-      // nombre de la mezcla (franja de grabación) + fecha y hora, para no sobrescribir una grabación anterior
-      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-      let name = (this.recStrip?.mixName() || 'Nexura-set') + '-' + stamp;
+      // nombre de la mezcla (franja de grabación) + fecha y hora LOCALES (rc.14; antes UTC), para no sobrescribir una
+      // grabación anterior: «Nexura-set 2026-12-02 18-30.mp3»
+      let name = (this.recStrip?.mixName() || 'Nexura-set') + ' ' + recStamp();
       let wav = null;
       if (raw.stream) {
         const t0 = performance.now();
@@ -1842,10 +1842,13 @@ class App extends Emitter {
           else { held.delete(e.code); return; }
           break;
         case 'F7': if (e.shiftKey) this.autoplay.toggle(); else this.automix.toggle(); break;
-        // zoom de la forma de onda (en todos los decks o en el del último deck tocado, según Ajustes)
-        case 'Equal': case 'NumpadAdd': this.zoomWaves(1 / 1.25); break;
-        case 'Minus': case 'NumpadSubtract': this.zoomWaves(1.25); break;
-        default: held.delete(e.code); return;
+        // zoom de la forma de onda (en todos los decks o en el del último deck tocado, según Ajustes): + / − de la
+        // fila principal en cualquier distribución o del teclado numérico; solo si la tecla no tiene ya otro atajo
+        default: {
+          const z = waveZoomKey(e);
+          if (z) { this.zoomWaves(z > 0 ? 1 / 1.25 : 1.25); break; }
+          held.delete(e.code); return;
+        }
       }
       e.preventDefault();
     });

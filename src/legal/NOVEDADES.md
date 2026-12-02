@@ -1,5 +1,16 @@
 # Novedades de Nexura DJ Studio
 
+## 1.0.0-rc.14 · diciembre de 2026
+
+### Manual de usuario
+- Ya tienes el **manual de usuario en PDF**: ábrelo en **? → Manual de usuario (PDF)** o en **⚙ Ajustes → Acerca de**. Se actualiza con cada versión.
+
+### Arreglos
+- **Nombres de los efectos**: en pantallas de menos de 1920 píxeles de ancho (1280, 1366…) los selectores de FX 1 y FX 2 se quedaban sin sitio y no se veía el efecto. Ahora los tres efectos van en una segunda fila y se lee el nombre completo, en la vista Mezcla y en la Biblioteca. Al pasar el ratón también lo ves.
+- **Zoom de la onda con + y −** de la fila principal en el teclado español (y en cualquier distribución). Siguen valiendo los del teclado numérico.
+- **Grabaciones con la hora de tu ordenador**: el nombre del archivo lleva la fecha y la hora locales, y se ordenan solas por fecha (por ejemplo `Nexura-set 2026-12-02 18-30.mp3`). Antes salía en hora universal.
+- **Licencias de terceros**: ya aparece el codificador MP3 (lamejs 1.2.1, LGPL).
+
 ## 1.0.0-rc.13 · diciembre de 2026
 
 ### «Desfase de la onda» ahora sí se nota, y se calibra de oído
