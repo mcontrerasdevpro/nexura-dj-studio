@@ -539,6 +539,7 @@ class App extends Emitter {
   helpMenu(e) {
     const r = this.helpBtn.getBoundingClientRect();
     this.contextMenu({ clientX: r.left, clientY: r.bottom + 4 }, [
+      { label: 'Manual de usuario (PDF)', fn: () => this.openManual() },
       { label: 'Enviar informe o sugerencia…', fn: () => this.feedback.open() },
       { label: 'Novedades de esta versión', fn: () => this.notes.show() },
       { label: 'Ver bienvenida', fn: () => this.welcome.open() },
@@ -551,6 +552,14 @@ class App extends Emitter {
     ]);
     e && e.stopPropagation();
   }
+
+  // Manual de usuario en PDF: el que se sube a la versión publicada (publicar.yml) o, sin versión, el del repo
+  manualUrl() {
+    const repo = 'https://github.com/mcontrerasdevpro/nexura-dj-studio';
+    const v = this.info && this.info.version;
+    return /^\d+\.\d+\.\d+/.test(v || '') ? `${repo}/releases/download/v${v}/Nexura-DJ-Studio-Manual.pdf` : `${repo}/blob/main/docs/Nexura-DJ-Studio-Manual.pdf`;
+  }
+  openManual() { this.platform.openExternal(this.manualUrl()); }
 
   setWaveLayout(mode, persist = true) {
     if (!['deck', 'serato'].includes(mode)) return;

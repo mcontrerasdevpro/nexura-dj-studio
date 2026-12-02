@@ -14,6 +14,7 @@
     "dist": "node tools/legal.js && electron-builder --win nsis",
     "dist:dir": "electron-builder --win dir",
     "web": "node tools/serve.js",
+    "manual": "electron tools/manual/build-manual.cjs",
     "beta": "node tools/legal.js && electron-builder --win nsis --x64 && node tools/package-beta.js",
     "release": "node tools/legal.js && electron-builder --win nsis --x64 --publish always",
     "store:icons": "electron tools/store-icons.cjs",

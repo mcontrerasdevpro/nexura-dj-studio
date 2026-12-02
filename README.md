@@ -27,6 +27,8 @@ Mezcla tu música local y listas de YouTube, conecta cualquier controladora MIDI
 
 La app se **actualiza sola**: cuando hay una versión nueva te avisa y se instala al cerrarla, nunca en mitad de una sesión.
 
+📖 **[Manual de usuario (PDF)](docs/Nexura-DJ-Studio-Manual.pdf)**: todo lo que hace la app, explicado para DJs. Cada versión publicada lleva también su manual en *Versiones*, y dentro de la app está en **? → Manual de usuario (PDF)**.
+
 ## Qué puedes hacer
 
 <table>
@@ -144,6 +146,11 @@ npm start
 | `npm run web` | La interfaz en http://localhost:5180, sin Electron |
 | `npm run beta` | Instalador y `.zip` en `dist\` |
 | `node tools/test-todo.cjs` | Todas las pruebas de Node y comprobación de sintaxis |
+| `npm run manual` | Capturas y PDF del manual de usuario (`docs/Nexura-DJ-Studio-Manual.pdf`) |
+
+### Manual
+
+El manual está en `docs/manual/` (un Markdown por capítulo) y el PDF se genera con `npm run manual` (capturas de la app con datos de prueba + PDF A4 con Electron). **Regla:** cualquier cambio que añada o cambie algo que ve el usuario (botones, ajustes, atajos, flujos) debe actualizar el capítulo correspondiente de `docs/manual/` y regenerar el PDF con `npm run manual` en el mismo PR. Las pruebas (`tools/check-manual.cjs`) fallan si se sube la versión sin regenerar el manual, y al publicar se adjunta el PDF a la versión.
 
 **Publicar una versión:** sube la versión en `package.json`, haz commit y crea la etiqueta (`git tag v1.0.0 && git push --tags`). GitHub Actions pasa las pruebas, genera el instalador y crea un borrador en *Versiones* para revisarlo y publicarlo. Cada pull request ejecuta las pruebas automáticamente.
 

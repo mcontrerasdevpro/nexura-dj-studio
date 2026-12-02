@@ -3,7 +3,7 @@
 # Al fusionar en main un cambio que sube la versión de package.json (p. ej. 1.0.0-rc.6), si todavía no existe
 # la etiqueta v<versión>: se pasan las pruebas, se genera el instalador de Windows, se sube a GitHub Release
 # (con latest.yml para las actualizaciones automáticas), se ponen como notas la sección de esa versión de
-# src/legal/NOVEDADES.md y se publica. Las versiones con -rc, -beta o -alpha se marcan como «versión previa».
+# src/legal/NOVEDADES.md, se genera el manual de usuario (npm run manual) y se sube el PDF a la versión, y se publica. Las versiones con -rc, -beta o -alpha se marcan como «versión previa».
 # Si la versión no ha cambiado (ya existe su etiqueta), no se hace nada.
 #
 # También se puede lanzar a mano (Actions → Publicar versión → Run workflow) o subiendo una etiqueta v*.
@@ -100,6 +100,20 @@ jobs:
         if: steps.v.outputs.nueva == 'true'
         shell: bash
         run: node tools/check-url-sugerencias.cjs --asar dist/win-unpacked/resources/app.asar
+
+      # Manual de usuario de esta versión: se regenera (capturas y PDF con Electron) y se sube a la versión,
+      # todavía en borrador. Si falla, la versión no se publica: ninguna sale con el manual de otra versión.
+      # El PDF del repo lo comprueba tools/check-manual.cjs en las pruebas.
+      - name: Manual de usuario (PDF)
+        if: steps.v.outputs.nueva == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          npm run manual
+          node -e "const m=require('./docs/manual/version.json'); if (m.version !== '$v') { console.error('El manual generado es de ' + m.version); process.exit(1); }"
+          gh release upload "v$v" docs/Nexura-DJ-Studio-Manual.pdf --clobber
 
       - name: Publicar la versión
         if: steps.v.outputs.nueva == 'true'
