@@ -15,9 +15,11 @@ function fxSelect(value, onChange) {
     s.appendChild(g);
   }
   s.value = value;
-  s.addEventListener('change', () => onChange(s.value));
+  s.title = fxName(value);
+  s.addEventListener('change', () => { s.title = fxName(s.value); onChange(s.value); });
   return s;
 }
+const fxName = (id) => EFFECTS.find(x => x.id === id)?.name || '';
 
 export const FX_TARGETS = { deck0: 'Deck 1', deck1: 'Deck 2', deck2: 'Deck 3', deck3: 'Deck 4', master: 'Master', sampler: 'Sampler' };
 
@@ -109,6 +111,7 @@ export class FxUnitUI {
       const se = this.slotEls[i];
       se.on.classList.toggle('on', s.enabled);
       se.sel.value = s.fxId;
+      se.sel.title = fxName(s.fxId); // rc.14: el nombre del efecto también en el texto de ayuda
       se.k.set(s.param, true);
       se.k.el.title = s.fxId === 'braker' ? 'Freno: cuánto tarda en pararse (a la izquierda, seco: 0,2 s; a la derecha, largo: 10 s)' : 'Cantidad del efecto — doble clic para centrar';
     });

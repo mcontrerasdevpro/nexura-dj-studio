@@ -39,7 +39,7 @@ Los atajos funcionan siempre que no estés escribiendo en un campo de texto ni t
 | Grabar / parar | <kbd>F9</kbd> |
 | Vista Mezcla / Biblioteca | <kbd>F10</kbd> |
 | Pantalla completa | <kbd>F11</kbd> (salir: <kbd>F11</kbd> o <kbd>Esc</kbd>) |
-| Zoom de la onda: acercar / alejar | <kbd>+</kbd> / <kbd>−</kbd> del teclado numérico (o la rueda del ratón sobre la onda) |
+| Zoom de la onda: acercar / alejar | <kbd>+</kbd> / <kbd>−</kbd>, los de la fila principal o los del teclado numérico (o la rueda del ratón sobre la onda) |
 | Cerrar un menú o una ventana | <kbd>Esc</kbd> |
 
 ## Ratón
@@ -55,5 +55,3 @@ Los atajos funcionan siempre que no estés escribiendo en un campo de texto ni t
 | Realinear fase | <kbd>Mayús</kbd> + clic en SYNC |
 | Menú de un cue | Clic derecho en su pad |
 | Editar el grid | Clic derecho en la onda → ✎ Editar grid |
-
-> En los teclados españoles, las teclas <kbd>+</kbd> y <kbd>−</kbd> de la fila principal están en otra posición: para el zoom usa las del teclado numérico.

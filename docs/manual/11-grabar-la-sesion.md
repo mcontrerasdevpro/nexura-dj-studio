@@ -35,10 +35,8 @@ El formato se elige en la franja o en **⚙ Ajustes → Audio → Grabación →
 
 ## Carpeta de grabación
 
-De serie, las grabaciones van a **Música › Nexura DJ Studio › Grabaciones**, con el nombre de la mezcla y la fecha y la hora (por ejemplo `Nexura-set-2026-12-02-22-15.mp3`).
+De serie, las grabaciones van a **Música › Nexura DJ Studio › Grabaciones**, con el nombre de la mezcla, la fecha y la hora de tu ordenador (por ejemplo `Nexura-set 2026-12-02 22-15.mp3`). Así se ordenan solas por fecha en la carpeta.
 
 - Para elegir otra, pulsa **Cambiar…** en la franja o en **⚙ Ajustes → Audio → Grabación → Carpeta de las grabaciones**. **Usar la de siempre** vuelve a la carpeta de serie.
 - Si la carpeta elegida deja de existir (por ejemplo, un disco desconectado), la grabación **no se pierde**: se guarda en la de siempre y te avisa.
 - Las grabaciones se quedan en su carpeta aunque desinstales la app.
-
-> La hora del nombre del archivo puede no coincidir con la del reloj de tu ordenador: se escribe en hora universal (UTC).

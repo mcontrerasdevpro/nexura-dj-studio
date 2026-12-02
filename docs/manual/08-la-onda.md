@@ -33,7 +33,7 @@ En **⚙ Ajustes → Reproducción → Estilo de la onda**:
 
 - Los botones **−** y **+** (a la derecha de las ondas). Entre los dos ves **cuánto tema cabe**, de **1,5 segundos a 4 minutos**.
 - La **rueda del ratón sobre la onda** también hace zoom.
-- Teclado: <kbd>+</kbd> y <kbd>−</kbd> del teclado numérico.
+- Teclado: <kbd>+</kbd> y <kbd>−</kbd>, tanto los de la fila principal como los del teclado numérico.
 
 El zoom de lejos (hasta 4 minutos) sirve para preparar mezclas largas y ver los bajones enteros. De serie, el zoom es **igual en todos los decks**; si lo prefieres por separado: **⚙ Ajustes → Reproducción → Zoom de la forma de onda → Independiente por deck**.
 

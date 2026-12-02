@@ -51,7 +51,7 @@ Hay **2 unidades de efectos** (**FX 1** y **FX 2**), cada una con **3 efectos en
 En cada unidad:
 
 - **Destino**: **Deck 1**, **Deck 2** (3 y 4 con cuatro decks), **Master** o **Sampler**.
-- Cada ranura: el **efecto**, su botón **ON** y el mando de **cantidad**.
+- Cada ranura: el **efecto**, su botón **ON** y el mando de **cantidad**. En pantallas de menos de 1920 píxeles de ancho, los tres efectos van en una segunda fila para que se lea siempre el nombre completo; si pasas el ratón por encima, también lo ves.
 - **BEATS** con **−** y **+**: la duración de los efectos rítmicos, de 1/16 a 16 beats. Los efectos van **sincronizados al BPM**.
 - **MIX**: cuánto efecto se mezcla con el sonido original.
 - **Preset…**: combinaciones listas.

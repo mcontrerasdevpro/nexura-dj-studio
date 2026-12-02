@@ -5,6 +5,28 @@ export const dbToGain = (db) => Math.pow(10, db / 20);
 export const gainToDb = (g) => 20 * Math.log10(Math.max(g, 1e-9));
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+// rc.14 · Zoom de la onda con el teclado: +1 = acercar, −1 = alejar, 0 = no es tecla de zoom.
+// Por el carácter (e.key: «+», «=», «-»), para que valgan las de la fila principal en cualquier distribución
+// (en el teclado español «+» y «-» no están donde en el de EE. UU.), y además por posición (Equal / Minus) y las
+// del teclado numérico. Se consulta DESPUÉS de los demás atajos: una tecla que ya tiene atajo no hace zoom.
+export function waveZoomKey(e) {
+  if (!e) return 0;
+  if (e.code === 'NumpadAdd') return 1;
+  if (e.code === 'NumpadSubtract') return -1;
+  if (e.key === '+' || e.key === '=') return 1;
+  if (e.key === '-' || e.key === '−') return -1;
+  if (e.code === 'Equal') return 1;
+  if (e.code === 'Minus') return -1;
+  return 0;
+}
+
+// rc.14 · Fecha y hora LOCALES para el nombre de una grabación, legible y ordenable: «2026-12-02 18-30»
+// (sin «:», que Windows no admite en nombres de archivo)
+export function recStamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}`;
+}
+
 export function hashId(str) {
   // FNV-1a 53 bits → id estable a partir de la ruta del archivo
   let h1 = 0x811c9dc5, h2 = 0x1000193;
