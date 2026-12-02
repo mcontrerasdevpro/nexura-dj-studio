@@ -729,7 +729,7 @@ export class SettingsUI {
       el('p', { class: 'about-ver' }, `Versión ${i.version}${i.osLabel ? ' · ' + i.osLabel : ''}`),
       el('p', {}, '© 2026 NexuraIA · Gratis durante la fase de lanzamiento.'),
       el('p', { class: 'hint' }, 'Software DJ de NexuraIA. Decks con keylock, sync, hot cues, loops, roll, slicer, beat jump, pitch play, slip y censor; mezclador con EQ y filtro; 2 unidades de 3 efectos; sampler de 32 ranuras; stems con IA; análisis de BPM, tonalidad y forma de onda; crates, smart crates, Prepare e historial; grabación; listas de YouTube y Spotify (solo metadatos); compatible con cualquier controladora MIDI.'),
-      el('p', { class: 'about-links' }, link('Licencia de uso', () => app.legal.show('licencia'), 'about-lic'), ' · ', link('Política de privacidad', () => app.legal.show('privacidad'), 'about-priv'), ' · ', link('Licencias de terceros', () => app.legal.show('terceros'), 'about-3p'), ' · ', link('Novedades de esta versión', () => app.notes.show(), 'about-notes')),
+      el('p', { class: 'about-links' }, link('Manual de usuario (PDF)', () => app.openManual(), 'about-manual'), ' · ', link('Licencia de uso', () => app.legal.show('licencia'), 'about-lic'), ' · ', link('Política de privacidad', () => app.legal.show('privacidad'), 'about-priv'), ' · ', link('Licencias de terceros', () => app.legal.show('terceros'), 'about-3p'), ' · ', link('Novedades de esta versión', () => app.notes.show(), 'about-notes')),
       el('p', {}, 'contacto@nexuraia.com · nexuraia.com'),
       el('h3', {}, 'Errores y sugerencias'),
       el('p', { class: 'hint' }, 'Cuéntanos un error o una idea. Puedes adjuntar el registro técnico de la app (sin rutas ni nombres de canciones) y ver antes exactamente qué se envía.'),

@@ -1,0 +1,63 @@
+/* CSS de impresión del manual (A4). Los márgenes de página los pone printToPDF; la portada va a sangre. */
+@page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+@page portada { margin: 0; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #1d2128; }
+
+/* ---------------------------------------------------------------- portada */
+.portada { page: portada; break-after: page; height: 297mm; width: 210mm; overflow: hidden; position: relative;
+  background: radial-gradient(ellipse at 30% 20%, #2a2f38 0%, #15181d 55%, #0c0e11 100%); color: #f2f2f2;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.portada .logo { width: 46mm; height: 46mm; border-radius: 10mm; margin-bottom: 10mm; }
+.portada .marca { font-size: 15pt; letter-spacing: .32em; color: #d8d8d8; }
+.portada .marca b { color: #ffa31a; }
+.portada .titulo { font-size: 36pt; font-weight: 600; margin: 8mm 0 2mm; color: #fff; border: 0; }
+.portada .sub { font-size: 13pt; color: #b9bec7; margin: 0 0 16mm; }
+.portada .datos { display: flex; gap: 8mm; font-size: 11pt; color: #e8e8e8; }
+.portada .datos span { border: 1px solid #ffa31a; border-radius: 3mm; padding: 2mm 5mm; }
+.portada .pie-portada { position: absolute; bottom: 14mm; left: 0; right: 0; font-size: 9pt; color: #8a8f98; margin: 0; }
+
+/* ---------------------------------------------------------------- índice */
+.indice { break-after: page; }
+.indice h1 { margin-top: 0; }
+.indice ol { list-style: none; padding: 0; margin: 0; }
+.indice li a { display: flex; align-items: baseline; color: inherit; text-decoration: none; }
+.indice li .t { flex: 0 1 auto; }
+.indice li .dots { flex: 1 1 auto; border-bottom: 1px dotted #b8bcc4; margin: 0 2mm; transform: translateY(-0.3em); }
+.indice li .p { flex: 0 0 auto; min-width: 7mm; text-align: right; font-variant-numeric: tabular-nums; }
+.indice li.cap { font-size: 11pt; font-weight: 600; margin-top: 2.6mm; break-after: avoid; }
+.indice li.cap b { color: #d9820a; display: inline-block; min-width: 7mm; }
+.indice li.sec { font-size: 9.5pt; color: #4a505a; padding-left: 7mm; margin-top: .4mm; }
+
+/* ---------------------------------------------------------------- capítulos */
+.capitulo { break-before: page; }
+.cap-num { font-size: 9pt; letter-spacing: .2em; text-transform: uppercase; color: #d9820a; font-weight: 600; margin-bottom: 1mm; }
+h1 { font-size: 22pt; font-weight: 600; margin: 0 0 5mm; padding-bottom: 2mm; border-bottom: 2px solid #ffa31a; color: #15181d; }
+h2 { font-size: 14pt; font-weight: 600; margin: 7mm 0 2mm; color: #15181d; break-after: avoid; }
+h3 { font-size: 11.5pt; font-weight: 600; margin: 5mm 0 1.5mm; color: #2b3039; break-after: avoid; }
+h4 { font-size: 10.5pt; margin: 4mm 0 1mm; break-after: avoid; }
+p { margin: 0 0 2.4mm; orphans: 3; widows: 3; }
+ul, ol { margin: 0 0 2.6mm; padding-left: 6mm; }
+li { margin: .6mm 0; }
+li > ul, li > ol { margin: .6mm 0 0; }
+strong { font-weight: 600; color: #111; }
+a { color: #b86a00; text-decoration: none; }
+code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 9pt; background: #f1f2f4; border-radius: 1mm; padding: 0 1mm; }
+kbd { font-family: 'Segoe UI', Arial, sans-serif; font-size: 8.6pt; font-weight: 600; background: #f4f5f7; border: 1px solid #c5c9d0; border-bottom-width: 2px;
+  border-radius: 1.2mm; padding: 0 1.3mm; white-space: nowrap; }
+hr { border: 0; border-top: 1px solid #dfe2e6; margin: 5mm 0; }
+
+figure { margin: 3mm 0 4mm; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; max-height: 150mm; border: 1px solid #cfd3d9; border-radius: 1.5mm; }
+figcaption { font-size: 8.6pt; color: #5d636d; margin-top: 1.2mm; font-style: italic; }
+
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.4pt; break-inside: auto; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; background: #24282f; color: #fff; font-weight: 600; padding: 1.4mm 2mm; }
+td { padding: 1.2mm 2mm; border-bottom: 1px solid #e3e5e9; vertical-align: top; }
+tbody tr:nth-child(even) td { background: #f7f8f9; }
+
+aside.nota { border-left: 3px solid #ffa31a; background: #fff6e8; padding: 2mm 3.5mm; margin: 3mm 0 4mm; border-radius: 0 1.5mm 1.5mm 0; break-inside: avoid; }
+aside.nota p:last-child, aside.nota ul:last-child { margin-bottom: 0; }
