@@ -280,11 +280,22 @@ class Repeat extends WetDry {
   }
 }
 
+// fran8 · Freno: el mando regula cuánto tarda en pararse, de seco (0,2 s) a largo (10 s), en escala exponencial (a
+// mitad del mando, 1,4 s). Antes era 0,5-1,5 veces los BEATS de la unidad: con 1 beat, de 0,23 a 0,7 s a 128 BPM, y
+// «la parada era siempre igual». Los BEATS ya no cambian el freno.
+export const BRAKE_MIN = 0.2, BRAKE_MAX = 10;
+export const brakeTime = (p) => BRAKE_MIN * Math.pow(BRAKE_MAX / BRAKE_MIN, clamp(Number(p) || 0, 0, 1));
+// Retardo d(x) = x²/2T (la velocidad baja en línea recta de 1 a 0 en T s), en N puntos (sin escalones de tono)
+export function brakeCurve(T, N = 256) {
+  const c = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * T; c[i] = (x * x) / (2 * T); }
+  return c;
+}
 class Braker extends WetDry {
   // Bajada de tono continua estilo "freno": repetición con transposición descendente
   constructor(ctx) {
     super(ctx);
-    this.delay = ctx.createDelay(4);
+    this.delay = ctx.createDelay(BRAKE_MAX / 2 + 0.5);
     this.input.connect(this.delay).connect(this.wet);
     this.dry.gain.value = 0;
     this.update();
@@ -295,11 +306,8 @@ class Braker extends WetDry {
     p.cancelScheduledValues(t);
     this.wet.gain.cancelScheduledValues(t);
     if (v) {
-      // retardo d(t) = t²/2T → la velocidad baja linealmente de 1 a 0 en T segundos
-      const T = clamp(this.period() * (0.5 + this.p), 0.1, 7.8);
-      const curve = new Float32Array(64);
-      for (let i = 0; i < 64; i++) { const x = (i / 63) * T; curve[i] = (x * x) / (2 * T); }
-      p.setValueCurveAtTime(curve, t, T);
+      const T = brakeTime(this.p);
+      p.setValueCurveAtTime(brakeCurve(T), t, T);
       this.wet.gain.setValueAtTime(1, t);
       this.wet.gain.setValueAtTime(1, t + T * 0.9);
       this.wet.gain.linearRampToValueAtTime(0, t + T);

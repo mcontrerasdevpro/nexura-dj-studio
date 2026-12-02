@@ -1,11 +1,10 @@
 // Formas de onda: vista de detalle con desplazamiento (beatgrid, cues, loops)
 // y vista general de la pista completa.
-import { clamp, DECK_COLORS, DECK_LIGHT, CUE_COLORS } from '../util.js';
+import { clamp, DECK_COLORS, DECK_LIGHT } from '../util.js';
 import { tempoChanges } from '../audio/grid.js';
 import { TC } from './theme.js';
 import { WaveGesture } from './jog-gesture.js';
 
-const SEC_COLORS = { intro: CUE_COLORS[4], drop: '#ff3b47', break: '#a35bff', outro: '#ffa31a' };
 // fran7: agarre de los marcadores de cue (línea ±7 px; etiqueta con el número de 18×16 px abajo) y su tooltip
 export const CUE_GRAB_PX = 7;
 const CUE_TAG = { w: 18, h: 16 };
@@ -13,6 +12,10 @@ export const CUE_TIP = 'Arrastra para mover el cue (con Q se pega al beat o al b
 // Ajuste «Posición del cabezal»: fracción del ancho de la onda de detalle donde se dibuja lo que suena
 // (más a la izquierda = se ve más de lo que viene)
 export const PLAYHEAD_POS = { left: 0.25, third: 1 / 3, center: 0.5 };
+// Zoom de la onda de detalle: segundos visibles. fran8: hasta 240 s (4 min) para ver bajones largos; de cerca, 1,5 s
+export const WAVE_ZOOM_MIN = 1.5, WAVE_ZOOM_MAX = 240;
+// Cada cuántos beats se dibuja una línea del grid para que no queden a menos de `minPx` (1, 4, 16, 64)
+export const gridStep = (pxPerBeat, minPx = 6) => { let s = 1; while (s < 64 && pxPerBeat * s < minPx) s *= 4; return s; };
 export const playheadFrac = (app) => PLAYHEAD_POS[app?.settings?.playheadPos] ?? PLAYHEAD_POS.left;
 // Colores de frecuencias (graves rojo, medios verde, agudos azul): se conservan en todos los temas
 // colores-ok: C_HIGH es el color de los agudos de la forma de onda
@@ -41,7 +44,68 @@ export function splitLows(wave) {
   return { kick, bass };
 }
 
-// Precalcula un color por bloque de la forma de onda
+// fran8 · Estilos de la onda (Ajustes → Reproducción → «Estilo de la onda»):
+// - clear «Clara (golpes marcados)», por defecto: la mezcla entera en gris tenue y, encima, los GOLPES (lo que sobresale
+//   de los graves: el bombo) en blanco cálido, con su altura relativa a los bombos fuertes del propio tema. En trance,
+//   con mucho bajo y pads, el nivel total está siempre arriba y los golpes no se veían; así se ven como picos.
+// - bands «Por bandas»: la de rc.12 (bombo rojo-naranja, bajo morado, medios verdes, agudos azules).
+// - classic «Clásica»: la de rc.11 y anteriores (graves rojos, medios verdes, agudos azules).
+export const WAVE_STYLES = { clear: 'Clara (golpes marcados)', bands: 'Por bandas (bombo, bajo, medios, agudos)', classic: 'Clásica (graves, medios, agudos)' };
+export const waveStyleOf = (app) => (WAVE_STYLES[app?.settings?.waveStyle] ? app.settings.waveStyle : 'clear');
+// colores-ok: gris neutro (cuerpo) y blanco cálido (golpes) de la onda clara, sin azul
+export const CLEAR_COLORS = { body: '#707072', punch: '#f4efe6' };
+// Capas de la onda clara (sin DOM: lo usan las pruebas) → { body, punch } (0..255 por bloque)
+// El GOLPE: lo que los graves suben en 20 ms (el bombo sale del hueco del sidechain de golpe; el bajo de trance a
+// contratiempo vuelve poco a poco) a la vez que los medios (el «clic» del bombo; los agudos cuentan poco porque el
+// charles abierto va a contratiempo). Raíz del producto, con una caída corta (como suena un bombo), relativo a los
+// golpes fuertes del tema (percentil 97) y elevado a 1,8 para que lo que no es golpe quede bajo.
+// Medido en tools/onda-clara-medir.mjs: en trance el nivel total da 1,0-1,26× más alto en el golpe que medio beat
+// después (por eso no se veían los picos); esta capa, 2-6,7×.
+const RISE_BLK = 3, PUNCH_DECAY = 0.6, PUNCH_GAMMA = 1.8;
+// bloques por píxel (150 por segundo) a partir de los que se dibuja la media cuadrática de los golpes: ~½ beat; por
+// debajo cada píxel con un golpe sigue dibujando su pico (se ven los beats uno a uno)
+const PUNCH_FAR_BINS = 32;
+export function clearLayers(wave) {
+  if (wave.clear) return wave.clear;
+  const d = wave.data, n = d.length / 4;
+  const rise = (i, k) => {
+    let mn = 255;
+    for (let j = 1; j <= RISE_BLK; j++) mn = Math.min(mn, d[Math.max(0, i - j) * 4 + k]);
+    return Math.max(0, d[i * 4 + k] - mn);
+  };
+  const raw = new Float32Array(n);
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const r = Math.sqrt(rise(i, 1) * (rise(i, 2) + 0.3 * rise(i, 3)));
+    prev = Math.max(r, prev * PUNCH_DECAY);
+    raw[i] = prev;
+  }
+  const s = [];
+  for (let i = 0; i < n; i += 2) if (raw[i] > 1) s.push(raw[i]);
+  s.sort((a, b) => a - b);
+  const ref = Math.max(6, s.length ? s[Math.floor(s.length * 0.97)] : 255);
+  const punch = new Uint8Array(n), body = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    punch[i] = Math.round(255 * Math.pow(Math.min(1, raw[i] / ref), PUNCH_GAMMA));
+    body[i] = d[i * 4];
+  }
+  wave.clear = { punch, body };
+  return wave.clear;
+}
+// Clásica (rc.11): mezcla de graves, medios y agudos
+const C_LOW = [235, 45, 40];
+export function colorizeClassic(wave) {
+  if (wave.colorsClassic) return wave.colorsClassic;
+  const d = wave.data, n = d.length / 4, colors = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const l = d[i * 4 + 1] + 1, m = d[i * 4 + 2] * 0.9 + 1, h = d[i * 4 + 3] * 0.8 + 1, s = l + m + h;
+    colors[i] = `rgb(${(l * C_LOW[0] + m * C_MID[0] + h * C_HIGH[0]) / s | 0},${(l * C_LOW[1] + m * C_MID[1] + h * C_HIGH[1]) / s | 0},${(l * C_LOW[2] + m * C_MID[2] + h * C_HIGH[2]) / s | 0})`;
+  }
+  wave.colorsClassic = colors;
+  return colors;
+}
+
+// Precalcula un color por bloque de la forma de onda (estilo «Por bandas», rc.12)
 export function colorize(wave) {
   if (wave.colors) return wave.colors;
   const d = wave.data, n = d.length / 4;
@@ -168,13 +232,60 @@ function phaseRef(app, d) {
   return (app.decks || []).find(o => o !== d && o.track && !o.isYT && o.bpm && o.playing && vis(o)) || null;
 }
 
+// Dibuja `cols` columnas de 1 px de la onda en el estilo dado: la columna x empieza en el bloque binAt(x) y abarca
+// binsPerPx bloques (de cada uno se toma el máximo). solid = color del deck (vista superior)
+function drawColumns(ctx, wave, style, solid, h, cols, binAt, binsPerPx) {
+  const data = wave.data, nb = data.length / 4, mid = h / 2;
+  if (style === 'clear') {
+    // onda clara: la mezcla en gris (o en el color del deck, arriba) más baja y tenue; los golpes en blanco cálido
+    const { body, punch } = clearLayers(wave);
+    ctx.globalAlpha = solid ? 0.55 : 0.8;
+    ctx.fillStyle = solid || CLEAR_COLORS.body;
+    for (let x = 0; x < cols; x++) {
+      const tb = binAt(x); if (tb < 0 || tb >= nb) continue;
+      let bv = 0; const end = Math.min(nb, Math.max(Math.floor(tb) + 1, Math.floor(tb + binsPerPx)));
+      for (let k = Math.floor(tb); k < end; k++) if (body[k] > bv) bv = body[k];
+      const a = (bv / 255) * (mid - 2) * 0.72;
+      ctx.fillRect(x, mid - a, 1, a * 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = CLEAR_COLORS.punch;
+    // de lejos (cada píxel abarca varios golpes) el máximo sería siempre un golpe y se vería un bloque blanco: ahí la
+    // altura es la media cuadrática, alta donde hay bombo y baja en los bajones sin él (se ven los breaks largos)
+    const far = binsPerPx >= PUNCH_FAR_BINS;
+    for (let x = 0; x < cols; x++) {
+      const tb = binAt(x); if (tb < 0 || tb >= nb) continue;
+      let bv = 0; const start = Math.floor(tb), end = Math.min(nb, Math.max(start + 1, Math.floor(tb + binsPerPx)));
+      if (far) { let s = 0; for (let k = start; k < end; k++) s += punch[k] * punch[k]; bv = Math.sqrt(s / (end - start)); }
+      else for (let k = start; k < end; k++) if (punch[k] > bv) bv = punch[k];
+      if (bv < 8) continue;
+      const a = (bv / 255) * (mid - 2);
+      ctx.fillRect(x, mid - a, 1, a * 2);
+    }
+    return;
+  }
+  const colors = style === 'classic' ? colorizeClassic(wave) : colorize(wave);
+  let last = null;
+  for (let x = 0; x < cols; x++) {
+    const tb = binAt(x);
+    if (tb < 0 || tb >= nb) continue;
+    let bi = Math.floor(tb), best = bi, bv = data[bi * 4];
+    const end = Math.min(nb, Math.floor(tb + binsPerPx));
+    for (let k = bi + 1; k < end; k++) { const v = data[k * 4]; if (v > bv) { bv = v; best = k; } }
+    const amp = (bv / 255) * (mid - 2);
+    const col = solid || colors[best] || '#555';
+    if (col !== last) { ctx.fillStyle = col; last = col; }
+    ctx.fillRect(x, mid - amp, 1, amp * 2);
+  }
+}
+
 // Forma de onda pre-dibujada por mosaicos de TILE px (CSS) para una escala (px/s), alto y color dados: al
 // reproducir solo se copian 2-4 mosaicos por frame en vez de calcular y pintar cada columna
 const TILE = 512;
 class WaveTiles {
   constructor() { this.key = ''; this.tiles = new Map(); }
-  get(wave, i, pxPerSec, h, dpr, solid) {
-    const key = `${pxPerSec}|${h}|${dpr}|${solid || ''}`;
+  get(wave, i, pxPerSec, h, dpr, solid, style = 'bands') {
+    const key = `${pxPerSec}|${h}|${dpr}|${solid || ''}|${style}`;
     if (key !== this.key || wave !== this.wave) { this.key = key; this.wave = wave; this.tiles.clear(); }
     let c = this.tiles.get(i);
     if (c) { this.tiles.delete(i); this.tiles.set(i, c); return c; } // el más reciente, al final
@@ -182,20 +293,7 @@ class WaveTiles {
     c.width = Math.ceil(TILE * dpr); c.height = Math.max(1, Math.round(h * dpr));
     const ctx = c.getContext('2d');
     ctx.scale(dpr, dpr);
-    const data = wave.data, colors = wave.colors, rate = wave.rate, nb = data.length / 4;
-    const binsPerPx = rate / pxPerSec, mid = h / 2;
-    let last = null;
-    for (let x = 0; x < TILE; x++) {
-      const tb = ((i * TILE + x) / pxPerSec) * rate;
-      if (tb < 0 || tb >= nb) continue;
-      let bi = Math.floor(tb), best = bi, bv = data[bi * 4];
-      const end = Math.min(nb, Math.floor(tb + binsPerPx));
-      for (let k = bi + 1; k < end; k++) { const v = data[k * 4]; if (v > bv) { bv = v; best = k; } }
-      const amp = (bv / 255) * (mid - 2);
-      const col = solid || colors[best];
-      if (col !== last) { ctx.fillStyle = col; last = col; }
-      ctx.fillRect(x, mid - amp, 1, amp * 2);
-    }
+    drawColumns(ctx, wave, style, solid, h, TILE, (x) => ((i * TILE + x) / pxPerSec) * wave.rate, wave.rate / pxPerSec);
     this.tiles.set(i, c);
     while (this.tiles.size > 12) this.tiles.delete(this.tiles.keys().next().value);
     return c;
@@ -214,7 +312,7 @@ export class WaveDetail {
     for (const ev of ['track', 'cues', 'loop', 'grid', 'state', 'tempo', 'seek', 'duration']) deck.on(ev, () => { this.dirty = true; });
     this.bind();
   }
-  setWave(w) { this.wave = w; if (w) colorize(w); this.dirty = true; }
+  setWave(w) { this.wave = w; this.dirty = true; }
   // Hot cue bajo el puntero; -1 si no hay. fran7: se agarra por la línea (±7 px: antes ±4, y sonando el cue se
   // mueve ~100 px/s bajo el ratón) o por su etiqueta con el número (abajo, CUE_TAG px) en todas las vistas
   cueAt(clientX, clientY) {
@@ -237,7 +335,7 @@ export class WaveDetail {
     const over = !!this.deck.track && !this.deck.gridEditing && clientX != null && this.cueAt(clientX, clientY) >= 0;
     if (over !== this._overCue) { this._overCue = over; this.c.classList.toggle('cue-hover', over); this.c.title = over ? CUE_TIP : ''; }
   }
-  setZoom(z) { const v = clamp(z, 1.5, 40); if (v !== this.zoom) { this.zoom = v; this.dirty = true; } }
+  setZoom(z) { const v = clamp(z, WAVE_ZOOM_MIN, WAVE_ZOOM_MAX); if (v !== this.zoom) { this.zoom = v; this.dirty = true; } }
   bind() {
     // Arrastrar la forma de onda = scratch / búsqueda (ui/jog-gesture.js: con zona muerta, un clic no mueve)
     const g = new WaveGesture(this.deck, this.app);
@@ -333,7 +431,15 @@ export class WaveDetail {
     // marcas de beat del otro deck (el maestro o el que suena): se mueven aunque este deck esté parado
     const ref = d.track && !d.isYT && d.bpm ? phaseRef(this.app, d) : null;
     const refKey = ref ? `${ref.idx}|${Math.round(ref.visualTime * (w / this.zoom / tempoScale(ref)) * dpr)}` : '';
-    const key = `${w}|${h}|${dpr}|${this.zoom}|${ts}|${ph}|${Math.round(t * (w / this.zoom / ts) * dpr)}|${refKey}|${this.app.waveLayout}|${blink}|${this.wave ? 1 : 0}|${TC['wave-bg']}|${DECK_COLORS[d.idx]}`;
+    // fran8 · calibrar el desfase: destello de 90 ms cada vez que un beat del grid pasa por el cabezal (con lo dibujado)
+    let flash = 0;
+    if (this.app.waveCalib && d.track && !d.isYT && d.bpm && d.playing) {
+      const b = Math.floor(d.beatAt(t) + 1e-6);
+      if (this._calB != null && b !== this._calB) this._flashAt = performance.now();
+      this._calB = b;
+      flash = this._flashAt && performance.now() - this._flashAt < 90 ? ((b % 4) + 4) % 4 === 0 ? 2 : 1 : 0;
+    } else this._calB = null;
+    const key = `${w}|${h}|${dpr}|${this.zoom}|${ts}|${ph}|${Math.round(t * (w / this.zoom / ts) * dpr)}|${refKey}|${this.app.waveLayout}|${blink}|${this.wave ? 1 : 0}|${TC['wave-bg']}|${DECK_COLORS[d.idx]}|${flash}|${waveStyleOf(this.app)}`;
     if (!this.dirty && key === this.lastKey) return;
     this.dirty = false; this.lastKey = key;
     if (diag) diag.waveDrawn();
@@ -358,13 +464,13 @@ export class WaveDetail {
 
     // forma de onda: mosaicos pre-dibujados (en la vista superior cada deck con su color identificativo;
     // en la vista «en deck», la coloración espectral real low/mid/high); lo ya reproducido, atenuado
-    const wave = this.wave;
+    const wave = this.wave, style = waveStyleOf(this.app);
     if (wave) {
       const solid = this.isGlobal && this.app.waveLayout === 'serato' ? DECK_COLORS[d.idx] : null;
       const X0 = t0 * pxPerSec;
       for (let i = Math.floor(X0 / TILE); i * TILE < X0 + w; i++) {
         if (i < 0) continue;
-        const tile = this.tiles.get(wave, i, pxPerSec, h, dpr, solid);
+        const tile = this.tiles.get(wave, i, pxPerSec, h, dpr, solid, style);
         ctx.drawImage(tile, Math.round((i * TILE - X0) * dpr) / dpr, 0, TILE, h);
       }
       ctx.fillStyle = TC['wave-bg']; ctx.globalAlpha = 0.45;
@@ -375,10 +481,15 @@ export class WaveDetail {
       ctx.fillText('Analizando…', w / 2, mid + 4);
     }
 
-    // región de loop
+    // región de loop. fran8: sombra blanca semitransparente (la verde casi no se veía) con el borde de inicio y de fin
+    // marcados: se ve en qué golpe empieza
     if (d.loop.e > d.loop.s) {
-      ctx.fillStyle = d.loop.on ? 'rgba(76,195,107,0.15)' : 'rgba(140,140,150,0.08)';
-      ctx.fillRect(xOf(d.loop.s), 0, (d.loop.e - d.loop.s) * pxPerSec, h);
+      const xs = xOf(d.loop.s), xe = xOf(d.loop.e);
+      ctx.fillStyle = d.loop.on ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.07)';
+      ctx.fillRect(xs, 0, xe - xs, h);
+      ctx.fillStyle = d.loop.on ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.3)';
+      ctx.fillRect(Math.round(xs) - 1, 0, 2, h);
+      ctx.fillRect(Math.round(xe) - 1, 0, 2, h);
     }
 
     // beatgrid (en «Editar grid», destacado: todas las líneas de arriba abajo, compases en ámbar y numerados)
@@ -386,7 +497,7 @@ export class WaveDetail {
     if (d.bpm) {
       const bl = d.beatLen;
       const b0 = Math.floor(d.beatAt(t0)), b1 = Math.ceil(d.beatAt(t0 + w / pxPerSec));
-      const step = pxPerSec * bl < 6 ? 4 : 1;
+      const step = gridStep(pxPerSec * bl); // fran8: de lejos, cada compás, cada 4 o cada 16 compases
       if (editing) { ctx.fillStyle = 'rgba(255,163,26,0.07)'; ctx.fillRect(0, 0, w, h); }
       for (let b = b0; b <= b1; b++) {
         if (b % step) continue;
@@ -418,7 +529,7 @@ export class WaveDetail {
       const realPx = w / this.zoom;                 // px por segundo real
       const span = (w / realPx) * rs;               // segundos de la pista del otro deck que caben
       const r0 = Math.floor(ref.beatAt(rt - (phx / realPx) * rs)), r1 = Math.ceil(ref.beatAt(rt + span));
-      const step = realPx * 60 / (ref.bpm * rs) < 6 ? 4 : 1;
+      const step = gridStep(realPx * 60 / (ref.bpm * rs), 20); // (de lejos, triángulos más espaciados que el grid)
       ctx.fillStyle = DECK_COLORS[ref.idx];
       for (let b = r0; b <= r1; b++) {
         if (b % step) continue;
@@ -452,16 +563,9 @@ export class WaveDetail {
       });
     }
 
-    // secciones detectadas por la IA (etiqueta arriba)
-    for (const sct of editing ? [] : d.track.sections || []) {
-      const x = xOf(sct.t);
-      if (x < -80 || x > w + 10) continue;
-      const col = SEC_COLORS[sct.type] || TC.muted;
-      ctx.font = '700 9px Inter, sans-serif'; ctx.textAlign = 'left';
-      const tw = ctx.measureText(sct.label).width + 8;
-      ctx.globalAlpha = 0.85; ctx.fillStyle = col; ctx.fillRect(Math.round(x), 0, tw, 12); ctx.globalAlpha = 1;
-      ctx.fillStyle = '#000'; ctx.fillText(sct.label, Math.round(x) + 4, 9);
-    }
+    // fran8: las secciones del análisis («Intro», «Drop 1», «Break 1», «Outro») ya no se dibujan: con otros nombres y
+    // colores que los cues automáticos (1 Beat, 2 Subidón…), un «Drop 1» rojo o un «Break 1» morado junto al cue 2
+    // confundían. Siguen en la pista para el Automix
     // BPM, tonalidad y energía
     if (d.bpm) {
       const info = `${d.currentBpm.toFixed(2)} BPM${d.displayKey ? ' · ' + d.displayKey : ''}${d.track.energy ? ' · ⚡' + d.track.energy : ''}`;
@@ -530,6 +634,12 @@ export class WaveDetail {
     ctx.fillRect(phx - 1, 0, 2, h);
     ctx.fillStyle = DECK_COLORS[d.idx];
     ctx.fillRect(4, 4, 3, h - 8);
+    // fran8 · destello del calibrado (más fuerte en el «1» del compás) y un cabezal ancho mientras dura
+    if (flash) {
+      ctx.fillStyle = flash === 2 ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.32)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(phx - 4, 0, 8, h);
+    }
   }
 }
 
@@ -582,26 +692,19 @@ export class WaveOverview {
     }
     d.seek(clamp((e.clientX - r.left) / r.width, 0, 1) * d.duration);
   }
-  setWave(w) { this.wave = w; this.cache = null; this.dirty = true; if (w) colorize(w); }
-  render(w, h) {
+  setWave(w) { this.wave = w; this.cache = null; this.dirty = true; }
+  render(w, h, style) {
     const off = document.createElement('canvas');
     const dpr = window.devicePixelRatio || 1;
     off.width = Math.round(w * dpr); off.height = Math.round(h * dpr);
     const ctx = off.getContext('2d');
     ctx.scale(dpr, dpr);
-    const wave = this.wave, data = wave.data, nb = data.length / 4;
+    const wave = this.wave, nb = wave.data.length / 4;
     const dur = this.deck.duration || nb / wave.rate;
     const binsPerPx = (dur * wave.rate) / w;
-    const mid = h / 2;
-    for (let x = 0; x < w; x++) {
-      const b0 = Math.floor(x * binsPerPx), b1 = Math.min(nb, Math.floor((x + 1) * binsPerPx));
-      let bv = 0, best = b0;
-      for (let k = b0; k < b1; k++) { const v = data[k * 4]; if (v > bv) { bv = v; best = k; } }
-      const amp = (bv / 255) * (mid - 1);
-      ctx.fillStyle = wave.colors[Math.min(best, nb - 1)] || '#555';
-      ctx.fillRect(x, mid - amp, 1, amp * 2);
-    }
-    this.cache = { canvas: off, w, h, dpr };
+    // fran8: en el estilo de onda elegido (en la clara, los golpes en blanco sobre la mezcla en gris)
+    drawColumns(ctx, wave, style, null, h, w, (x) => x * binsPerPx, binsPerPx);
+    this.cache = { canvas: off, w, h, dpr, style };
   }
   draw() {
     if (!visible(this.c)) return;
@@ -610,7 +713,8 @@ export class WaveOverview {
     // el cursor se mueve menos de un píxel en casi todos los frames: solo se redibuja si cambia algo
     const vt = d.visualTime;
     const blink = d.duration - vt < 30 && d.playing ? Math.floor(performance.now() / 400) % 2 : 0;
-    const key = `${w}|${h}|${dpr}|${d.duration ? Math.round(vt / d.duration * w * dpr) : 0}|${blink}|${this.wave ? 1 : 0}|${TC['overview-bg']}`;
+    const style = waveStyleOf(d.app);
+    const key = `${w}|${h}|${dpr}|${d.duration ? Math.round(vt / d.duration * w * dpr) : 0}|${blink}|${this.wave ? 1 : 0}|${style}|${TC['overview-bg']}`;
     if (!this.dirty && key === this.lastKey) return;
     this.dirty = false; this.lastKey = key;
     const { ctx } = fitCanvas(this.c);
@@ -619,7 +723,7 @@ export class WaveOverview {
     if (d.track && d.isYT) return drawYouTube(ctx, w, h, d, false);
     if (!d.track || !d.duration) return;
     if (this.wave) {
-      if (!this.cache || this.cache.w !== w || this.cache.h !== h || this.cache.dpr !== dpr) this.render(w, h);
+      if (!this.cache || this.cache.w !== w || this.cache.h !== h || this.cache.dpr !== dpr || this.cache.style !== style) this.render(w, h, style);
       ctx.drawImage(this.cache.canvas, 0, 0, w, h);
     } else {
       ctx.fillStyle = TC['overview-empty'];
@@ -630,7 +734,7 @@ export class WaveOverview {
     ctx.fillRect(0, 0, px, h);
     // marcadores
     if (d.loop.e > d.loop.s) {
-      ctx.fillStyle = d.loop.on ? 'rgba(76,195,107,0.45)' : 'rgba(150,150,160,0.3)';
+      ctx.fillStyle = d.loop.on ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.18)'; // fran8: sombra blanca
       ctx.fillRect((d.loop.s / d.duration) * w, 0, Math.max(2, ((d.loop.e - d.loop.s) / d.duration) * w), h);
     }
     d.track.cues.forEach((c) => { if (c) { ctx.fillStyle = c.color; ctx.fillRect((c.t / d.duration) * w, 0, 2, h); } });
@@ -640,12 +744,7 @@ export class WaveOverview {
       ctx.fillStyle = '#ff9a1f';
       for (const m of tempoChanges(d.track)) { const x = (m.t / d.duration) * w; ctx.beginPath(); ctx.moveTo(x - 4, h); ctx.lineTo(x + 4, h); ctx.lineTo(x, h - 6); ctx.fill(); }
     }
-    // secciones de la IA: triángulos de color en la parte superior
-    for (const sct of d.track.sections || []) {
-      const x = (sct.t / d.duration) * w;
-      ctx.fillStyle = SEC_COLORS[sct.type] || TC.muted;
-      ctx.beginPath(); ctx.moveTo(x - 4, 0); ctx.lineTo(x + 4, 0); ctx.lineTo(x, 6); ctx.fill();
-    }
+    // (fran8: sin los triángulos de las secciones del análisis: ver WaveDetail.draw)
     // aviso de final de pista (últimos 30 s)
     const remain = d.duration - vt;
     ctx.fillStyle = remain < 30 && d.playing && Math.floor(performance.now() / 400) % 2 ? '#f04848' : '#ffffff';

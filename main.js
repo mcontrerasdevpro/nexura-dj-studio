@@ -1261,7 +1261,7 @@ function registerIpc() {
   // elegida ya no existe o no se puede escribir en ella, se guarda en la de siempre y se avisa (fallback)
   ipcMain.handle('rec:save', async (_e, data, name, dir) => {
     const safe = String(name || 'Nexura-set').replace(/[^a-z0-9 _.-]/gi, '_');
-    const fname = safe.endsWith('.wav') ? safe : safe + '.wav';
+    const fname = /\.(wav|mp3)$/i.test(safe) ? safe : safe + '.wav'; // fran8: también MP3
     const buf = Buffer.from(data);
     const custom = typeof dir === 'string' && dir && path.isAbsolute(dir) ? dir : '';
     let fallback = '';

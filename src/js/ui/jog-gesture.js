@@ -11,7 +11,7 @@ export const PLATTER_SENS = { low: 0.5, normal: 1, high: 1.6 };
 const REF_TICKS = 605;               // ticks por vuelta con los que trabaja Deck.jogTurn
 const WHEEL_NUDGE_SEC = 0.015, WHEEL_NUDGE_MAX = 0.02;
 
-// factor del ajuste «Sensibilidad del plato y de la onda»
+// factor del ajuste «Sensibilidad del plato» (fran8: ya no se aplica a la onda)
 export function platterSens(app) { return PLATTER_SENS[app?.settings?.platterSensitivity] ?? 1; }
 
 // Plato en pantalla: p = { x, y, cx, cy, R } (puntero, centro y radio del plato, en px CSS)
@@ -74,7 +74,11 @@ export class WheelSteps {
   }
 }
 
-// Forma de onda de detalle: x en px CSS; secPerPx = segundos de pista por píxel con el zoom actual
+// Forma de onda de detalle: x en px CSS; secPerPx = segundos de pista por píxel con el zoom actual.
+// fran8 · «Como sujetar un vinilo»: un clic no mueve nada; pasados 3 px (zona muerta) la pista se lleva con la mano
+// (Deck.waveTouch) y se mueve EXACTAMENTE lo que representa cada píxel con el zoom, contado desde donde se pulsó
+// (sin perder los 3 px). Se oye al arrastrar, sonando y parado; sujetarla sin mover no la para. La sensibilidad del
+// plato no se aplica aquí: en la onda, un píxel es un píxel.
 export class WaveGesture {
   constructor(deck, app) { this.deck = deck; this.app = app; this.dragging = false; this.armed = false; this.x0 = 0; this.lastX = 0; }
   press(x) {
@@ -86,13 +90,12 @@ export class WaveGesture {
     const d = this.deck;
     if (!this.armed) {
       if (Math.abs(x - this.x0) < DEAD_ZONE_PX) return;
-      this.armed = true; this.lastX = x;
-      // sonando: scratch temporal en modo vinilo mientras se arrastra
-      if (d.playing) { d.vinylTemp = d.vinyl; d.vinyl = true; d.jogTouch(true); }
-      return;
+      this.armed = true; this.lastX = this.x0;
+      if (d.isYT) return;
+      d.waveTouch(true);
     }
     const dx = x - this.lastX; this.lastX = x;
-    const sec = -dx * secPerPx * platterSens(this.app);
+    const sec = -dx * secPerPx;
     if (!sec) return;
     if (d.scratching) d.scratchBySeconds(sec);
     else d.seek(clamp(d.time + sec, 0, d.duration));
@@ -101,7 +104,6 @@ export class WaveGesture {
     if (!this.dragging) return;
     this.dragging = false; this.armed = false;
     const d = this.deck;
-    if (d.scratching) d.jogTouch(false);
-    if (d.vinylTemp != null) { d.vinyl = d.vinylTemp; d.vinylTemp = null; }
+    if (d.scratching) d.waveTouch(false);
   }
 }

@@ -1,7 +1,10 @@
 // Interfaz de las unidades de efectos
 import { el, clamp } from '../util.js';
 import { Knob, btn, select } from './controls.js';
-import { EFFECTS, BEAT_VALUES, beatLabel, FX_CATEGORIES, FACTORY_PRESETS } from '../audio/fx.js';
+import { EFFECTS, BEAT_VALUES, beatLabel, FX_CATEGORIES, FACTORY_PRESETS, brakeTime } from '../audio/fx.js';
+
+// «0,2 s» / «1,4 s» / «10 s»
+export const fmtBrake = (T) => (T < 9.95 ? T.toFixed(1).replace('.', ',') : String(Math.round(T))) + ' s';
 
 // Lista de efectos agrupada por categorías
 function fxSelect(value, onChange) {
@@ -36,6 +39,9 @@ export class FxUnitUI {
       const sel = fxSelect(s.fxId, (v) => { s.setEffect(v); app.saveFxSoon(); app.emit('fx'); });
       const on = btn('ON', { cls: 'micro fxon', onClick: () => { s.setEnabled(!s.enabled); this.refresh(); app.emit('fx'); } });
       const k = new Knob({ label: '', value: s.param, def: 0.5, size: 30, onChange: (v) => { s.setParam(v); app.saveFxSoon(); } });
+      // fran8: con el freno, bajo el mando se ve cuánto tarda en pararse (0,2 s seco … 10 s largo)
+      k.fmt = (v) => (s.fxId === 'braker' ? fmtBrake(brakeTime(v)) : '');
+      k.el.classList.add('fx-knob');
       return { sel, on, k, el: el('div', { class: 'fxslot' }, sel, el('div', { class: 'fxslot-ctl' }, on, k.el)) };
     });
     root.append(
@@ -104,6 +110,7 @@ export class FxUnitUI {
       se.on.classList.toggle('on', s.enabled);
       se.sel.value = s.fxId;
       se.k.set(s.param, true);
+      se.k.el.title = s.fxId === 'braker' ? 'Freno: cuánto tarda en pararse (a la izquierda, seco: 0,2 s; a la derecha, largo: 10 s)' : 'Cantidad del efecto — doble clic para centrar';
     });
     this.root.classList.toggle('active', u.anyOn());
     // unidad usada para Stems FX: se indica en el título

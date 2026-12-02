@@ -671,6 +671,10 @@ export function searchTracks(list, search = '', fields = null) {
     return tokens.every(tok => hay.includes(tok));
   });
 }
+// fran8 · rendimiento: un solo comparador (localeCompare con opciones crea uno en cada comparación: ordenar 3.000
+// pistas por título tardaba ~70 ms en un PC lento al volver a la lista tras buscar)
+const COLLATOR = typeof Intl !== 'undefined' ? new Intl.Collator('es', { numeric: true }) : null;
+const cmpText = (x, y) => (COLLATOR ? COLLATOR.compare(x, y) : x.localeCompare(y, 'es', { numeric: true }));
 export function sortTracks(list, sort) {
   if (!sort || !sort.field) return list;
   const f = sort.field, d = sort.dir;
@@ -681,7 +685,7 @@ export function sortTracks(list, sort) {
     if (f === 'rating') { x = a.rating || 0; y = b.rating || 0; return (y - x) * d; }
     if (x == null || x === '') return 1;
     if (y == null || y === '') return -1;
-    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true })) * d;
+    return (typeof x === 'number' && typeof y === 'number' ? x - y : cmpText(String(x), String(y))) * d;
   });
 }
 

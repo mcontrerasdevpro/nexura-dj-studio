@@ -1,5 +1,46 @@
 # Novedades de Nexura DJ Studio
 
+## 1.0.0-rc.13 · diciembre de 2026
+
+### «Desfase de la onda» ahora sí se nota, y se calibra de oído
+- **Ajustes → Audio → «Desfase de la onda (ms)»** se aplica **al momento**, sonando o en pausa, en todas las ondas y en el cabezal. Antes el retraso solo se aplicaba con la pista en marcha y al pausar la onda daba un salto; y un valor fuera del rango se guardaba sin avisar.
+- Ahora va de **−500 a +500 ms**, con botones **−10 / +10**. Si escribes un valor fuera del rango, se recorta y **te lo dice**.
+- Regla rápida: si el golpe pasa por la línea **antes** de sonar, **súbelo (+)**; si pasa **después**, **bájalo (−)**.
+- **«Calibrar de oído…»**: con un tema sonando, la onda **destella en cada beat** (más fuerte en el «1»). Pulsa −10 o +10 hasta que el destello y el bombo coincidan y dale a «Listo».
+- Al poner un **cue** o un **loop** sonando, ahora va a **lo que estás oyendo** al pulsar, no a lo que la tarjeta aún no ha sacado por el altavoz.
+
+### Buscar en toda tu música
+- El buscador busca en **«Todo»**: **toda la biblioteca y tus carpetas favoritas (★)** del panel Archivos, con sus subcarpetas, estés en la carpeta que estés. Con **«Esta carpeta»** busca solo en la abierta, como antes.
+- En los resultados, la columna **Origen** te dice de qué crate o carpeta viene cada tema.
+- Con «Todo», al cambiar de carpeta la búsqueda se mantiene; con «Esta carpeta», el buscador se limpia.
+- El buscador es **más grande y se lee mejor**.
+
+### La onda, de lejos y de cerca
+- **Zoom de lejos hasta 4 minutos** a la vista para preparar mezclas largas y ver los bajones enteros. Entre − y + ves cuánto tema cabe. La **rueda del ratón sobre la onda** hace zoom (el nudge sigue en la rueda del plato). Con el zoom enlazado, los dos decks se mueven a la vez.
+- **Arrastrar la onda es como llevar el vinilo con la mano**: la pista se mueve **exactamente** lo que mueves el ratón (un píxel es lo que ese píxel representa con el zoom), **se oye** mientras arrastras, sonando y parado, y un clic sin arrastrar **no mueve nada**. Sonando, al soltar sigue desde ahí; parado, puedes **colocar el primer golpe a mano**.
+
+### Onda clara: se ven los golpes
+- Nuevo **estilo de onda «Clara (golpes marcados)»**, de serie: la mezcla en gris y **los golpes del bombo en blanco**, para ver el beat aunque el bajo y los instrumentos lo tapen (trance). De lejos, el blanco desaparece en los bajones sin bombo.
+- En **Ajustes → Reproducción → «Estilo de la onda»** puedes volver a la **«Por bandas»** (bombo, bajo, medios y agudos) o a la **«Clásica»**.
+
+### Colores de los cues
+- **Ocho colores distintos**, ninguno repetido y **ninguno de los de la onda**: el cue 3 ya no es rojo (ahora amarillo). El mismo color en el pad y en la marca de la onda. Tus cues con el color de serie se pasan solos a la paleta nueva; los que pintaste tú, no se tocan.
+- Fuera el **«Drop 1» / «Break 1»** que aparecía en la onda: eran etiquetas del análisis, no cues, y confundían. Los cues automáticos antiguos se rehacen con los nombres de ahora (1 Beat, 2 Subidón, 3 Principal, 4 Salida); los tuyos no se tocan.
+
+### Loops y efectos
+- La **sombra del loop** es ahora **blanca y semitransparente**, con el inicio y el final marcados: se ve en qué golpe empieza.
+- Con **Q**, el loop empieza en el **golpe que estás oyendo** al pulsar (aunque pulses un pelín antes), no en el anterior.
+- **Freno (Braker)**: el mando regula cuánto tarda en pararse, de **seco (0,2 s)** a **largo (10 s)**. Bajo el mando ves el tiempo.
+
+### Temas ya puestos
+- En todas las listas (también en las carpetas y en la búsqueda) ves si un tema **ya ha sonado en esta sesión** (✓ en verde) o **alguna vez** (✓ tenue, del historial).
+
+### Grabar en MP3
+- La grabación puede ir en **MP3 320 kbps** (de serie), **MP3 192 kbps** o **WAV**. El MP3 se codifica **en segundo plano**, sin cargar el audio mientras pinchas. Si algo fallara al guardarlo en MP3, se guarda en WAV: la grabación nunca se pierde.
+
+### Más fluida
+- Buscar con dos decks sonando ya no frena la interfaz: ordenar y filtrar listas grandes es más rápido.
+
 ## 1.0.0-rc.12 · noviembre de 2026
 
 ### Mezclar a compás con SYNC: el «1» con el «1»

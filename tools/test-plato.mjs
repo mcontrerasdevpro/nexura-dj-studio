@@ -199,11 +199,12 @@ if (!TABLE_ONLY) {
     probe: (a) => { minSp = Math.min(minSp, a.cur); maxSp = Math.max(maxSp, a.cur); }
   });
   check('Scratch con intención en VINYL: sigue sonando a scratch (adelante y atrás deprisa)', minSp < -1 && maxSp > 1, `velocidad de ${minSp.toFixed(2)} a ${maxSp.toFixed(2)}`);
-  // sensibilidad baja / alta: el mismo arrastre mueve la mitad / 1,6 veces
-  const lo = await measure({ playing: false, settings: { platterSensitivity: 'low' }, gesture: waveDrag(20) });
-  const hi = await measure({ playing: false, settings: { platterSensitivity: 'high' }, gesture: waveDrag(20) });
-  const no = await measure({ playing: false, gesture: waveDrag(20) });
-  check('Sensibilidad del plato y de la onda (baja / normal / alta)', lo < no && no < hi && Math.abs(lo / no - 0.5) < 0.05, `${lo.toFixed(1)} / ${no.toFixed(1)} / ${hi.toFixed(1)} ms con 20 px`);
+  // sensibilidad baja / alta: el mismo arrastre del plato mueve la mitad / 1,6 veces (fran8: en la onda ya no se
+  // aplica, un píxel es lo que representa con el zoom: tools/test-onda-mano.mjs)
+  const lo = await measure({ playing: false, settings: { platterSensitivity: 'low' }, gesture: platterDrag(70, 20) });
+  const hi = await measure({ playing: false, settings: { platterSensitivity: 'high' }, gesture: platterDrag(70, 20) });
+  const no = await measure({ playing: false, gesture: platterDrag(70, 20) });
+  check('Sensibilidad del plato (baja / normal / alta)', lo < no && no < hi && Math.abs(lo / no - 0.5) < 0.05, `${lo.toFixed(1)} / ${no.toFixed(1)} / ${hi.toFixed(1)} ms con 20 px`);
   // panel táctil: muchos eventos pequeños = pocos pasos
   const ws = new G.WheelSteps(); let n = 0;
   for (let k = 0; k < 10; k++) if (ws.push({ deltaY: -10, deltaMode: 0 })) n++;

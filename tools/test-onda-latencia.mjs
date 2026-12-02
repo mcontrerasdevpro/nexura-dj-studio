@@ -64,5 +64,49 @@ for (const [name, lat] of Object.entries(LAT)) {
   const d = a.ahora.media - b.ahora.media;
   check(`«Desfase de la onda» +25 ms: la onda se dibuja 25 ms más tarde (${d.toFixed(1)} ms)`, Math.abs(d - 25) < 2, { a, b });
 }
+// fran8 · la latencia de Fran («Segura» en su equipo: 132 ms = base 50 + salida 82) y el desfase en 0, +100, −100,
+// +500 y −500 (y 800, que se recorta a 500): la posición dibujada se desplaza exactamente eso
+const FRAN = { base: 0.050, out: 0.082 };
+{
+  const base = run(FRAN);
+  check(`Latencia de Fran (${base.L} ms): la onda dibuja lo que suena (error ${base.ahora.media} ms)`, Math.abs(base.ahora.media) < 3, base);
+  for (const off of [100, -100, 500, -500, 800]) {
+    const r = run(FRAN, { offsetMs: off });
+    const want = Math.max(-500, Math.min(500, off));
+    const d = base.ahora.media - r.ahora.media;
+    check(`Fran, desfase ${off > 0 ? '+' : ''}${off} ms → la onda se dibuja ${d.toFixed(1)} ms ${d >= 0 ? 'más tarde' : 'antes'} (esperado ${want})`, Math.abs(d - want) < 2, { base: base.ahora, r: r.ahora });
+  }
+}
+// fran8 · al pausar, la onda NO salta: sigue lo que aún sale por la tarjeta y se para donde se para el sonido. Antes
+// (rc.12) saltaba de golpe toda la latencia (+ el desfase) hacia delante. Y el ajuste se aplica al momento (sin reiniciar)
+{
+  for (const off of [0, -500]) {
+    reset();
+    const app = makeApp({ waveOffsetMs: off });
+    app.engine.ctx.baseLatency = FRAN.base; app.engine.ctx.outputLatency = FRAN.out;
+    const [A] = app.decks;
+    A.load(track(app, 'A', 120, 0, null, SECS), monoBuffer(sig));
+    const t0 = now(), fr = [];
+    const orig = A.frame.bind(A);
+    A.frame = () => { orig(); fr.push({ at: now() - t0, vis: A.visualTime, playing: A.playing }); };
+    simulate(app, 6, [{ t: 0, fn: () => A.play() }, { t: 4, fn: () => A.pause() }]);
+    let maxStep = 0;
+    for (let i = 1; i < fr.length; i++) if (fr[i].at > 3800 && fr[i].at < 4600) maxStep = Math.max(maxStep, Math.abs(fr[i].vis - fr[i - 1].vis) * 1000);
+    const end = fr[fr.length - 1].vis, procEnd = procs[0].proc.pos / SR;
+    // a velocidad normal, un fotograma (16,7 ms) mueve la onda ~17 ms: un salto es mucho más. Con −500 la onda iba
+    // 368 ms por delante de lo procesado y tiene que volver: en 250 ms (≈ 25 ms por fotograma), no de golpe
+    check(`Pausar con desfase ${off} ms: la onda no salta (paso máximo ${maxStep.toFixed(1)} ms por fotograma) y se para donde se para el sonido (${((end - procEnd) * 1000).toFixed(1)} ms)`,
+      maxStep < (off < 0 ? 30 : 25) && Math.abs(end - procEnd) < 0.005, { maxStep, end, procEnd });
+  }
+  // el ajuste se lee en cada fotograma: cambiarlo con la música sonando mueve la onda al momento
+  reset();
+  const app = makeApp({ waveOffsetMs: 0 });
+  app.engine.ctx.baseLatency = FRAN.base; app.engine.ctx.outputLatency = FRAN.out;
+  const [A] = app.decks;
+  A.load(track(app, 'A', 120, 0, null, SECS), monoBuffer(sig));
+  let v0 = null, v1 = null;
+  simulate(app, 4, [{ t: 0, fn: () => A.play() }, { t: 3, fn: () => { v0 = A.visualTime - A.time; app.settings.waveOffsetMs = 100; v1 = A.visualTime - A.time; } }]);
+  check(`Cambiar el desfase sonando se aplica al momento (${((v0 - v1) * 1000).toFixed(1)} ms con +100)`, Math.abs((v0 - v1) * 1000 - 100) < 2, { v0, v1 });
+}
 console.log(`\n${total - failed}/${total} comprobaciones de la onda sin retraso correctas`);
 process.exit(failed ? 1 : 0);

@@ -2,9 +2,19 @@
 // siempre (engine.startRecording / app.toggleRecord): grabar o parar, nombre de la mezcla, carpeta donde se
 // guarda (con «Cambiar…»), nivel del master y tiempo grabado.
 import { el, fmtTime } from '../util.js';
-import { btn } from './controls.js';
+import { btn, select } from './controls.js';
 import { peakToMeter } from '../audio/engine.js';
 import { isDesktop } from '../platform.js';
+import { recFormatOf, recKbpsOf } from '../audio/mp3.js';
+
+// fran8: formato de grabación en un solo desplegable (MP3 320 por defecto)
+export const REC_CHOICES = { 'mp3-320': 'MP3 320 kbps', 'mp3-192': 'MP3 192 kbps', wav: 'WAV' };
+export const recChoiceOf = (s) => (recFormatOf(s) === 'wav' ? 'wav' : 'mp3-' + recKbpsOf(s));
+export const recChoiceLabel = (s) => REC_CHOICES[recChoiceOf(s)];
+export function setRecChoice(app, v) {
+  if (v === 'wav') app.setSetting('recFormat', 'wav');
+  else { app.setSetting('recFormat', 'mp3'); app.setSetting('recKbps', v === 'mp3-192' ? 192 : 320); }
+}
 
 export class RecStripUI {
   constructor(app, root) {
@@ -23,13 +33,18 @@ export class RecStripUI {
     this.mL = el('i', { class: 'rec-lvl' }, el('b'));
     this.mR = el('i', { class: 'rec-lvl' }, el('b'));
     this.time = el('span', { class: 'rec-clock' }, '00:00');
+    // fran8: formato (MP3 320 / MP3 192 / WAV); el MP3 se codifica al parar, sin cargar el audio mientras se pincha
+    this.fmt = select(REC_CHOICES, recChoiceOf(app.settings), (v) => setRecChoice(app, v), 'tiny-sel');
+    this.fmt.classList.add('rec-fmt');
+    this.fmt.title = 'Formato de la grabación. El MP3 se va codificando en segundo plano (otro hilo, sin cargar el audio) y al parar está al momento';
     root.append(fold, el('span', { class: 'panel-title' }, 'GRABACIÓN'), this.recBtn,
       el('label', { class: 'rec-field' }, el('span', { class: 'lbl' }, 'MEZCLA'), this.name),
+      el('label', { class: 'rec-field' }, el('span', { class: 'lbl' }, 'FORMATO'), this.fmt),
       el('span', { class: 'rec-field rec-dir' }, el('span', { class: 'lbl' }, 'SE GUARDA EN'), this.where, this.changeBtn, this.openBtn),
       el('span', { class: 'rec-field', title: 'Nivel del master (lo que se graba)' }, el('span', { class: 'lbl' }, 'NIVEL'), el('span', { class: 'rec-meters' }, this.mL, this.mR)),
       el('span', { class: 'rec-field' }, el('span', { class: 'lbl' }, 'TIEMPO'), this.time));
     app.engine.on('rec', () => this.refresh());
-    app.on('settings', (k) => { if (k === 'recDir') this.refreshDir(); });
+    app.on('settings', (k) => { if (k === 'recDir') this.refreshDir(); if (k === 'recFormat' || k === 'recKbps') this.fmt.value = recChoiceOf(app.settings); });
     this.refreshDir();
     this.refresh();
   }
@@ -45,12 +60,13 @@ export class RecStripUI {
     this.where.classList.toggle('warn', !!bad);
     this.where.title = bad
       ? `La carpeta elegida ${bad === 'missing' ? 'ya no existe' : 'no admite escritura'}: se grabará en la de siempre (${this.app.info?.recordings || ''}). Pulsa «Cambiar…»`
-      : dir ? `Las grabaciones se guardan en ${dir} (WAV, con la fecha y la hora en el nombre)` : '';
+      : dir ? `Las grabaciones se guardan en ${dir} (${recChoiceLabel(this.app.settings)}, con la fecha y la hora en el nombre)` : '';
   }
 
   refresh() {
-    const on = !!this.app.engine.recording;
-    this.recBtn.textContent = on ? '■ PARAR' : '● GRABAR';
+    const on = !!this.app.engine.recording, busy = !!this.app.recBusy;
+    this.recBtn.textContent = on ? '■ PARAR' : busy ? 'Guardando MP3…' : '● GRABAR';
+    this.recBtn.disabled = busy;
     this.recBtn.classList.toggle('on', on);
     this.root.classList.toggle('recording', on);
     if (!on) this.time.textContent = '00:00';

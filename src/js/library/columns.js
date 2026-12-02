@@ -8,6 +8,8 @@ export const COLUMNS = [
   { key: 'artist', label: 'Artista', w: 'minmax(var(--col-min-text, 100px), 1.5fr)', prio: 90 },
   // solo en el panel Archivos (subcarpeta de cada pista dentro de la carpeta abierta): no sale en el menú
   { key: 'folder', label: 'Carpeta', w: 'minmax(90px, 1.1fr)', prio: 85, def: false, files: true },
+  // fran8: solo en la búsqueda global (de qué crate o carpeta viene cada tema): tampoco sale en el menú
+  { key: 'origin', label: 'Origen', w: 'minmax(110px, 1.2fr)', prio: 86, def: false, files: true },
   { key: 'bpm', label: 'BPM', w: '62px', min: 40, prio: 80 },
   { key: 'camelot', label: 'Key', w: '52px', min: 38, prio: 70 },
   { key: 'duration', label: 'Duración', w: '70px', min: 50, prio: 60 },

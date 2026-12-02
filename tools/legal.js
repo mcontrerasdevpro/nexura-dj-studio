@@ -54,6 +54,17 @@ for (const p of prod) {
   out.push(`--- ${p.name} ${p.version} — ${p.license}${p.url ? ' — ' + p.url : ''}`, '');
   if (p.text) out.push(p.text, '');
 }
+// fran8: componentes copiados tal cual en src/vendor/<nombre>/ (con LEEME-NEXURA.txt, LICENSE y COPYING)
+const vendorDir = path.join(root, 'src', 'vendor');
+const vendors = fs.existsSync(vendorDir) ? fs.readdirSync(vendorDir).filter(d => fs.existsSync(path.join(vendorDir, d, 'LEEME-NEXURA.txt'))) : [];
+if (vendors.length) {
+  out.push('== Componentes incluidos como archivos aparte, sin modificar ==', '');
+  for (const d of vendors) {
+    const dir = path.join(vendorDir, d), leeme = fs.readFileSync(path.join(dir, 'LEEME-NEXURA.txt'), 'utf8').split(/\r?\n/);
+    out.push(`--- ${leeme[0].trim()}`, '', ...leeme.slice(2).filter(l => !/^Pendiente de revisión/.test(l)), '');
+    for (const f of ['LICENSE', 'COPYING']) if (fs.existsSync(path.join(dir, f))) out.push(fs.readFileSync(path.join(dir, f), 'utf8').trim(), '');
+  }
+}
 out.push('== Componentes opcionales (no incluidos en el instalador) ==', '',
   'Separación de stems: Demucs (Meta Platforms, Inc.) — MIT — https://github.com/facebookresearch/demucs. Se instala aparte, solo si lo pides en Ajustes → IA, junto con PyTorch (BSD-3-Clause) y sus dependencias.',
   'Asistente de IA por texto: Ollama (MIT) y el modelo que elijas, instalados por ti en tu equipo.',

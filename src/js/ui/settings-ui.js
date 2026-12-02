@@ -10,6 +10,9 @@ import { CRATE_SORTS } from '../library/library.js';
 import { THEMES } from './theme.js';
 import { LIVE_MODES } from '../live/live-core.js';
 import { LATENCY, realLatencyMs } from '../live/load-core.js';
+import { waveOffsetControl, WAVE_OFFSET_HINT } from './wave-calib.js';
+import { WAVE_STYLES } from './waveform.js';
+import { REC_CHOICES, recChoiceOf, setRecChoice } from './rec-ui.js';
 
 const TABS = { general: 'General', audio: 'Audio', ai: '✨ IA', play: 'Reproducción', library: 'Biblioteca', midi: 'MIDI / Controladores', expansions: 'Expansiones', youtube: 'YouTube', spotify: 'Spotify', keys: 'Atajos', about: 'Acerca de' };
 const fmtSize = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
@@ -182,11 +185,14 @@ export class SettingsUI {
     const pending = app.engine.latency !== cur;
     const state = el('small', { id: 'set-latency-real', class: 'lat-real' }, `${pending ? `Pendiente de aplicar (ahora ${LATENCY[app.engine.latency]?.label || '?'})` : 'Aplicada'} · latencia real medida: ${realLatencyMs(ctx)} ms (base ${Math.round((ctx.baseLatency || 0) * 10000) / 10} + salida ${Math.round((ctx.outputLatency || 0) * 10000) / 10})`);
     // fran7: ajuste fino del retardo de la onda para tarjetas que dan una latencia que no es la real
-    const off = Object.assign(this.number('waveOffsetMs', -150, 150, 1), { id: 'set-wave-offset' });
-    if (off.value === '' || off.value === 'undefined') off.value = '0';
+    // fran8: −500…+500 con recorte visible, −/+10 ms, se aplica al momento y ayuda para calibrarlo de oído
+    const off = waveOffsetControl(this.app);
+    const calib = btn('Calibrar de oído…', { cls: 'small', title: 'Cierra los ajustes y hace destellar la onda en cada beat mientras suena un tema, con −10 / +10 para cuadrarlo', onClick: () => this.app.waveCalibUI.open() });
+    calib.id = 'set-wave-calib';
+    off.box.append(calib);
     return [this.row('Latencia', el('div', { class: 'set-inline lat-box' }, sel, state),
       'Tiempo entre que tocas un control y lo oyes. Baja: lo más rápido que permite el equipo, para scratch. Equilibrada: un poco de margen, sin que se note al pinchar. Segura: ~45 ms, para que un equipo lento no corte el audio con dos decks y análisis a la vez. Si el medidor «CPU» de la barra superior marca cortes, sube a Segura. Al cambiarla se vuelve a montar el audio (1-2 s): los temas quedan en su sitio, en pausa; con música sonando se espera a que la pares'),
-    this.row('Desfase de la onda (ms)', off, `La onda y el cabezal ya se dibujan con el retraso real de la salida (${realLatencyMs(ctx)} ms ahora), para que lo que ves sea lo que suena. Si con tu tarjeta la onda sigue yendo por delante del sonido, sube este valor; si va por detrás, bájalo (negativo). 0 = sin ajuste`)];
+    this.row('Desfase de la onda (ms)', off.box, `${WAVE_OFFSET_HINT} Se aplica al momento, sonando o en pausa. La onda ya descuenta el retraso que declara tu tarjeta (${realLatencyMs(ctx)} ms ahora); esto corrige lo que no declara. 0 = sin ajuste`)];
   }
   // Carpeta de grabación: la de siempre o la elegida con «Cambiar…» (también en la franja de grabación)
   recDirRows() {
@@ -198,10 +204,13 @@ export class SettingsUI {
       if (custom) box.append(btn('Usar la de siempre', { cls: 'small', onClick: () => { app.resetRecDir(); this.render(); } }));
     }
     const hint = bad ? `La carpeta elegida ${bad === 'missing' ? 'ya no existe' : 'no admite escritura'}: mientras no la cambies, se graba en la de siempre (${app.info.recordings})`
-      : custom ? `La de siempre: ${app.info.recordings}` : 'WAV, con el nombre de la mezcla y la fecha y la hora';
+      : custom ? `La de siempre: ${app.info.recordings}` : 'Con el nombre de la mezcla y la fecha y la hora';
+    // fran8: formato de la grabación
+    const fmt = Object.assign(select(REC_CHOICES, recChoiceOf(app.settings), (v) => setRecChoice(app, v)), { id: 'set-rec-format' });
+    const fmtRow = this.row('Formato de la grabación', fmt, 'MP3 320 kbps: unos 145 MB por hora (en WAV, más de 600). El MP3 se va codificando en segundo plano, en otro hilo: no añade carga al audio mientras pinchas y al parar está al momento. Si algo falla al guardarlo en MP3, se guarda en WAV');
     // si la carpeta elegida ha dejado de servir desde que se abrió la ventana, se vuelve a pintar con el aviso
     if (custom && platform.recDir.available) app.checkRecDir().then(() => { if (this.body && this.tab === 'audio' && (app.recDirProblem || '') !== (bad || '')) this.render(); });
-    return [this.row('Carpeta de las grabaciones', box, hint)];
+    return [fmtRow, this.row('Carpeta de las grabaciones', box, hint)];
   }
   // «Aceleración por GPU»: Automática / Desactivada. Se guarda en arranque.json (main.js) y se aplica al
   // reiniciar la app; mientras tanto se avisa y se ofrece «Reiniciar ahora»
@@ -312,10 +321,12 @@ export class SettingsUI {
       this.row('Sync: alinear', Object.assign(select({ bar: 'El compás (el «1» con el «1») · recomendado', beat: 'Solo el beat más cercano' }, s.syncAlign === 'beat' ? 'beat' : 'bar', (v) => app.setSetting('syncAlign', v)), { id: 'set-sync-align' }), 'Compás: al pulsar SYNC, al darle a play con SYNC o al saltar a un cue sonando, el primer tiempo del compás de este tema cae en el primero del maestro (como mezclar a compás). Beat: solo el beat más cercano, aunque el «1» de uno caiga en el «3» del otro'),
       this.row('Zoom de la forma de onda', Object.assign(select({ linked: 'Igual en todos los decks (recomendado)', deck: 'Independiente por deck' }, s.waveZoomLink === false ? 'deck' : 'linked', (v) => app.setSetting('waveZoomLink', v === 'linked')), { id: 'set-wave-zoom' }),
         'Con +/− junto a la onda, la rueda del ratón sobre ella o las teclas + y −. Independiente: la rueda cambia la onda que tocas; los botones y el teclado, la del último deck que has tocado'),
-      this.row('Posición del cabezal', Object.assign(select({ left: 'Izquierda (25 %)', third: 'Un tercio (33 %)', center: 'Centro (50 %)' }, s.playheadPos || 'left', (v) => app.setSetting('playheadPos', v)), { id: 'set-playhead' }),
+      this.row('Estilo de la onda', Object.assign(select(WAVE_STYLES, WAVE_STYLES[s.waveStyle] ? s.waveStyle : 'clear', (v) => app.setSetting('waveStyle', v)), { id: 'set-wave-style' }),
+        'Clara: la mezcla en gris y los golpes (el bombo) en blanco, para ver el beat aunque el bajo y los instrumentos lo tapen (trance). Por bandas: bombo rojo-naranja, bajo morado, medios verdes y agudos azules. Clásica: graves rojos, medios verdes y agudos azules. Se aplica al momento'),
+      this.row('Posición del cabezal',Object.assign(select({ left: 'Izquierda (25 %)', third: 'Un tercio (33 %)', center: 'Centro (50 %)' }, s.playheadPos || 'left', (v) => app.setSetting('playheadPos', v)), { id: 'set-playhead' }),
         'Dónde está la línea de lo que suena en la onda de cada deck. Más a la izquierda se ve más de lo que viene'),
-      this.row('Sensibilidad del plato y de la onda', Object.assign(select({ low: 'Baja', normal: 'Normal', high: 'Alta' }, s.platterSensitivity || 'normal', (v) => app.setSetting('platterSensitivity', v)), { id: 'set-platter-sens' }),
-        'Cuánto se mueve la pista al arrastrar el plato o la onda con el ratón y con la rueda. Un clic sin arrastrar no la mueve. El jog de la controladora usa «Sensibilidad del jog» (MIDI)'),
+      this.row('Sensibilidad del plato', Object.assign(select({ low: 'Baja', normal: 'Normal', high: 'Alta' }, s.platterSensitivity || 'normal', (v) => app.setSetting('platterSensitivity', v)), { id: 'set-platter-sens' }),
+        'Cuánto se mueve la pista al arrastrar el plato de la pantalla con el ratón y con su rueda. En la onda no se aplica: arrastrarla mueve la pista exactamente lo que se ve (como llevar un vinilo con la mano). Un clic sin arrastrar no mueve nada. El jog de la controladora usa «Sensibilidad del jog» (MIDI)'),
       this.row('Arranque del motor (ms)', this.number('motorStart', 2, 3000, 10), 'Tiempo hasta velocidad completa al pulsar play'),
       this.row('Frenado del motor (ms)', this.number('motorStop', 2, 3000, 10), 'Efecto «brake» al pausar'),
       this.row('Registrar en historial tras (s)', this.number('historyAfter', 5, 300, 5)),

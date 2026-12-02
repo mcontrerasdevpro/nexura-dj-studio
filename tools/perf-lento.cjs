@@ -24,7 +24,7 @@ const path = require('path');
 const { clickSamples } = require('./click-wav.cjs');
 
 const root = path.join(__dirname, '..');
-const OUT = path.join(root, '.revision', 'rendimiento2');
+const OUT = process.argv.includes('--out') ? path.resolve(process.argv[process.argv.indexOf('--out') + 1]) : path.join(root, '.revision', 'rendimiento2');
 const pkg = require(path.join(root, 'package.json'));
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const LABEL = arg('label', 'medicion');
@@ -243,7 +243,24 @@ async function run(win) {
       await js(win, `(() => { const A = nexuraApp; A.setSetting('perfMode', ${perf}); A.decks[0].seek(5); if (!A.decks[0].playing) A.decks[0].play(); return true; })()`);
       await wait(1500);
       let prof = null;
-      if (/^analyze/.test(sc)) {
+      // fran8: zoom de lejos (4 min a la vista) / de cerca (6 s) y dos decks sonando mientras se escribe en el buscador
+      // («Todo» = toda la biblioteca; «aqui» = la vista abierta, como rc.12). Lo que hacía Fran al «ponerse lento»
+      const zoom = /^zoomfar/.test(sc) ? 240 : /^zoom40/.test(sc) ? 40 : 6;
+      await js(win, `(async () => { const A = nexuraApp; A.settings.waveZoom = ${zoom}; A.applyWaveZoom(); const d2 = A.decks[1];
+        if (${/^(search|zoom)/.test(sc)}) { if (!d2.track) { await A.loadToDeck('real0', 1); for (let i = 0; i < 400 && !(d2.track && d2.track.analyzed); i++) await new Promise(r => setTimeout(r, 50)); } if (!d2.playing) d2.play(); }
+        else if (d2.playing) d2.pause(); return true; })()`);
+      await wait(800);
+      if (/^search/.test(sc)) {
+        const scope = /aqui/.test(sc) ? 'here' : 'all';
+        await js(win, `(() => { const U = nexuraApp.libraryUI; nexuraApp.setSetting('libSearchScope', '${scope}'); U.refreshScope(); U.setView('all'); return true; })()`);
+        if (PROFILE && rate === RATES[0]) { await dbg.sendCommand('Profiler.enable'); await dbg.sendCommand('Profiler.setSamplingInterval', { interval: 500 }); await dbg.sendCommand('Profiler.start'); prof = true; }
+        await js(win, `__perf.reset(); true`);
+        // teclea «passion», lo borra y «dinner», un carácter cada 180 ms, durante SECS s
+        await js(win, `(async () => { const U = nexuraApp.libraryUI, words = ['passion', 'dinner', 'out of the blue']; const end = performance.now() + ${SECS * 1000}; let k = 0;
+          while (performance.now() < end) { const w = words[k++ % words.length]; for (let i = 1; i <= w.length && performance.now() < end; i++) { U.searchIn.value = w.slice(0, i); U.searchIn.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 180)); }
+            U.searchIn.value = ''; U.searchIn.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 300)); }
+          return true; })()`);
+      } else if (/^analyze/.test(sc)) {
         // las 10 pistas vuelven a estar sin analizar (y sin forma de onda en memoria)
         await js(win, `(() => { const A = nexuraApp; for (let i = 0; i < ${N_REAL}; i++) { A.library.update('real' + i, { analyzed: false }); A.analyzer.waves.delete('real' + i); } return true; })()`);
         await wait(1200);
@@ -253,6 +270,7 @@ async function run(win) {
         await js(win, `(async () => { const A = nexuraApp; await A.analyzeMany([...Array(${N_REAL}).keys()].map(i => A.library.get('real' + i))); return true; })()`);
         if (Date.now() - tA < 2000) await wait(2000);
       } else {
+        if (PROFILE && rate === RATES[0] && /^zoom/.test(sc)) { await dbg.sendCommand('Profiler.enable'); await dbg.sendCommand('Profiler.setSamplingInterval', { interval: 500 }); await dbg.sendCommand('Profiler.start'); prof = true; }
         await js(win, `__perf.reset(); true`);
         await wait(SECS * 1000);
       }
