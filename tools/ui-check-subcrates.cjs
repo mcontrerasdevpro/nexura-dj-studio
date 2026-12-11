@@ -32,7 +32,7 @@ function seed() {
       { id: 'techno', name: 'Techno', ids: ['t7', 't8'], created: now - 4000 },
       { id: 'vieja', name: 'Bodas', ids: ['t5'], created: now - 3000 }],
       smart: [], history: [], prepare: [], ytPlaylists: [] },
-    settings: { libView: 'crate:dance', crateSort: 'custom', waveLayout: 'serato', libSideW: 250 }
+    settings: { libView: 'crate:dance', crateSort: 'custom', waveLayout: 'superior', libSideW: 250 }
   };
 }
 

@@ -84,7 +84,7 @@ ok(mail.startsWith('mailto:contacto@nexuraia.com?subject=') && mail.length < 200
 console.log('Diagnóstico de rendimiento');
 const perf = {
   system: { cpu: 'Intel(R) Xeon(R) CPU E5-2640 v4 @ 2.40GHz', threads: 20, mhz: 2400, ramGB: 64, gpus: [{ vendor: 'AMD', device: '0x731f', driver: '31.0.24033.1003', active: true }], gpuStatus: { compositing: true, canvas2d: true, raster: true }, gpuSetting: 'auto', electron: '33.4.11', extra: 'C:\\Users\\Miguel\\secreto' },
-  app: { tracks: 3120, perfMode: true, fpsTarget: 30, layout: 'serato', windowMin: 5, fps: 29.6, fpsPlaying: 29.8, longTasks: 4, longMaxMs: 88.4, stalls: 1, stallMaxMs: 140, freezes: [{ minAgo: 2.5, ms: 2400, kind: 'gpu', gpu: true }], ruta: 'C:\\Users\\Miguel\\Music\\Titanium.mp3', titulo: 'Titanium' }
+  app: { tracks: 3120, perfMode: true, fpsTarget: 30, layout: 'superior', windowMin: 5, fps: 29.6, fpsPlaying: 29.8, longTasks: 4, longMaxMs: 88.4, stalls: 1, stallMaxMs: 140, freezes: [{ minAgo: 2.5, ms: 2400, kind: 'gpu', gpu: true }], ruta: 'C:\\Users\\Miguel\\Music\\Titanium.mp3', titulo: 'Titanium' }
 };
 const tp = report.technical({ version: '1.0.0-rc.5', os: 'Windows 11', controller: '', decks: 2, log: [], known, user: 'Miguel', home, perf });
 const lines = report.perfText(tp.perf).join('\n');

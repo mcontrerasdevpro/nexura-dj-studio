@@ -31,7 +31,7 @@ function seed() {
       { id: 'y2025', name: '2025', ids: ['t2', 't3', 't0'], parent: 'dance', created: now - 7000 },
       { id: 'techno', name: 'Techno', ids: ['t7', 't8'], created: now - 4000 }],
       smart: [], history: [], prepare: ['t1', 't2'], ytPlaylists: [] },
-    settings: { libView: 'crate:y2024', crateSort: 'custom', waveLayout: 'serato', libSideW: 230, libSort: { field: null, dir: 1 },
+    settings: { libView: 'crate:y2024', crateSort: 'custom', waveLayout: 'superior', libSideW: 230, libSort: { field: null, dir: 1 },
       libCols: ['title', 'artist', 'bpm', 'camelot', 'duration', 'rating', 'genre', 'energy', 'added'] }
   };
 }

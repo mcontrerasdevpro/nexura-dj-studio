@@ -10,7 +10,7 @@ La biblioteca es tu maleta de discos. A la izquierda tienes el **árbol** (crate
   - **Todas las pistas**: toda tu música.
   - **Siguiente pista (IA)**: los temas que mejor mezclan con el que suena (capítulo 10).
   - **Prepare**: tu lista de preparación para la sesión. Arrastra temas aquí. El Automix la usa primero.
-  - **Historial**: tus sesiones anteriores, con fecha y hora. Clic derecho en una sesión → **Exportar CSV**.
+  - **Historial**: tus sesiones anteriores, con fecha y hora. Puedes guardar el **tracklist** de cada una (lo ves más abajo).
 - **CARPETAS** (en la app de escritorio): las carpetas de tu ordenador (lo ves más abajo).
 - **CRATES**: tus cajas de discos, con subcrates.
 - **SMART CRATES**: crates que se llenan solas según unas reglas.
@@ -19,6 +19,27 @@ La biblioteca es tu maleta de discos. A la izquierda tienes el **árbol** (crate
 Arriba del árbol hay un buscador para encontrar crates, listas y carpetas por su nombre.
 
 Encima de la lista tienes accesos rápidos: **Todas**, **Prepare**, **Historial**, **Explorar**, **Archivos** y **Añadir**. **Explorar** filtra lo que tienes abierto por **género → BPM → artista**, con un clic en cada columna.
+
+La barra de encima de la lista se adapta al ancho de la ventana. Cuando no cabe todo, los botones que menos se usan (**Explorar**, **Archivos**, **Añadir**, **Analizar**, **Autoplay**…) pasan al menú **≡** del final de la barra, y los accesos rápidos se quedan solo con su icono. El buscador, **Todo · Esta carpeta**, el candado 🔒 y **✨ Pedir set** siempre están a la vista.
+
+## Historial y tracklist
+
+Cada vez que pinchas, la app apunta qué temas sonaron y a qué hora. En **Historial** tienes tus sesiones, con su fecha y hora: abre una para ver sus temas en orden.
+
+Para **guardar el tracklist** de una sesión:
+
+- Abre la sesión en **Historial** y pulsa **💾 Guardar tracklist** en la barra de la lista.
+- O, desde cualquier vista, **≡ → Guardar tracklist de la sesión actual…** (si en esta sesión aún no ha sonado nada, guarda la última).
+- O clic derecho en la sesión del árbol → **Guardar tracklist…**.
+
+Eliges el formato:
+
+- **Texto simple (.txt)**, el de serie: arriba la fecha de la sesión y luego una línea por tema con la hora a la que sonó y «Artista – Título». Listo para copiar y pegar en redes.
+- **CSV**, para abrirlo en una hoja de cálculo: hora, deck, artista, título, BPM y tonalidad.
+
+> **Así queda el texto simple:**<br>`Tracklist · sábado, 5 de diciembre de 2026 · 22:15`<br>`22:15  Artista – Primer tema`<br>`22:19  Otro artista – Segundo tema`
+
+El archivo se llama con la fecha y la hora de la sesión, como las grabaciones: `Nexura-tracklist 2026-12-05 22-15.txt`. Solo lleva el artista y el título de cada tema, nunca dónde está guardado el archivo en tu ordenador.
 
 ## Añadir música
 

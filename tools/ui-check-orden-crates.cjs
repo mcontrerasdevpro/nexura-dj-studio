@@ -20,7 +20,7 @@ function seed() {
       { id: 'm', name: 'Medio', ids: [], created: now - 2000 },
       { id: 'z', name: 'Zeta', ids: [], created: now - 3000 },
       { id: 'a', name: 'Alfa', ids: [], created: now - 1000 }] },
-    settings: { libView: 'all', crateSort: 'custom', waveLayout: 'serato', libSideW: 230 }
+    settings: { libView: 'all', crateSort: 'custom', waveLayout: 'superior', libSideW: 230 }
   };
 }
 const EXPECT = { custom: 'Medio,Zeta,Alfa', alpha: 'Alfa,Medio,Zeta', created: 'Zeta,Medio,Alfa' };

@@ -1,5 +1,16 @@
 # Novedades de Nexura DJ Studio
 
+## 1.0.0-rc.15 · diciembre de 2026
+
+### Guarda el tracklist de tu sesión
+- Nuevo botón **💾 Guardar tracklist** al abrir una sesión del **Historial**. También en **≡ → Guardar tracklist de la sesión actual…** y con clic derecho en la sesión.
+- **Texto simple** (de serie): la fecha de la sesión y una línea por tema con la hora y «Artista – Título», **listo para pegar en redes**. O en **CSV** para una hoja de cálculo.
+- El archivo lleva la fecha y la hora de la sesión (`Nexura-tracklist 2026-12-05 22-15.txt`) y nunca dice dónde guardas tu música.
+
+### Arreglos
+- **Barra de la biblioteca a cualquier ancho de ventana**: con la ventana a medio camino (por ejemplo unos 1.700 píxeles) el candado 🔒 se montaba encima de «Esta carpeta» y «Pedir set» quedaba medio tapado. Ahora, cuando no cabe todo, los botones que menos usas (Explorar, Archivos, Añadir, Analizar, Autoplay…) pasan al menú **≡**, y el buscador, «Todo · Esta carpeta», el candado y «Pedir set» siempre se ven enteros.
+- **Vista Mezcla a 1366 × 768**: el reloj de la barra superior se salía de la pantalla y aparecía una barra de desplazamiento. Ahora, si no cabe, se oculta.
+
 ## 1.0.0-rc.14 · diciembre de 2026
 
 ### Manual de usuario

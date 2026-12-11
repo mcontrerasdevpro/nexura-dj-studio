@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
   for (const theme of ['grafito', 'carbon', 'azul']) {
     report.preparar = await open(theme, 1496, 885);
     await shot(`1496x885-${theme}-1-en-deck`);
-    await js(win, `nexuraApp.setWaveLayout('serato'); true`);
+    await js(win, `nexuraApp.setWaveLayout('superior'); true`);
     await shot(`1496x885-${theme}-2-superior`);
     if (theme !== 'grafito') continue;
     // FX abiertos (☰) con un efecto encendido
@@ -216,7 +216,7 @@ app.whenReady().then(async () => {
   // 2) 1280×720 con Grafito
   await open('grafito', 1280, 720);
   await shot('1280x720-grafito-1-en-deck');
-  await js(win, `nexuraApp.setWaveLayout('serato'); true`);
+  await js(win, `nexuraApp.setWaveLayout('superior'); true`);
   await shot('1280x720-grafito-2-superior');
   win.destroy(); win = null;
   // quien actualiza: settings guardados sin la clave theme → arranca en Grafito

@@ -29,7 +29,7 @@ function seed() {
       { id: 'y80', name: 'Años 80', ids: ['t0', 't1', 't2', 't3'], parent: 'dance', created: now - 8000 },
       { id: 'fallo', name: 'Con fallo', ids: ['t0', 't5', 't1'], created: now - 7000 }],
       smart: [], history: [], prepare: [], ytPlaylists: [] },
-    settings: { libView: 'crate:y80', crateSort: 'custom', waveLayout: 'serato', libSideW: 230, libSort: { field: null, dir: 1 }, autoAnalyze: false, automixBars: 4,
+    settings: { libView: 'crate:y80', crateSort: 'custom', waveLayout: 'superior', libSideW: 230, libSort: { field: null, dir: 1 }, autoAnalyze: false, automixBars: 4,
       autoplay: { order: 'list', transition: 'fade', fadeSecs: 2, repeat: true, skipPlayed: false } }
   };
 }

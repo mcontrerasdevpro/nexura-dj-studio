@@ -33,7 +33,7 @@ function seed() {
       smart: [{ id: 'sm', name: 'Más de 127 BPM', match: 'all', rules: [{ field: 'bpm', op: 'gt', value: '127' }] }],
       history: [{ id: 'h1', date: now - 3600000, entries: [{ id: 't2', title: 'Where You Are', time: now - 3600000 }] }],
       prepare: ['t1', 't2', 't3'], ytPlaylists: [{ id: 'pl', playlistId: 'PLx', title: 'Lista de prueba', ids: ['yt_abc'] }] },
-    settings: { libView: 'all', crateSort: 'custom', waveLayout: 'serato', libSideW: 250, libSort: { field: null, dir: 1 } }
+    settings: { libView: 'all', crateSort: 'custom', waveLayout: 'superior', libSideW: 250, libSort: { field: null, dir: 1 } }
   };
 }
 

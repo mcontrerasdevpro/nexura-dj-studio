@@ -39,7 +39,7 @@ const seed = (real) => {
   if (real) t.push(track('real', 'Happy People (tema real)', real.bpm, real.firstBeat, { artist: 'Chasis', duration: real.duration, grid: real.grid || null, keyV: 2, keyLocked: true, key: 'Am', camelot: '8A' }));
   return t;
 };
-const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', aiAutoCues: false, loadProtect: 'off' };
+const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', aiAutoCues: false, loadProtect: 'off' };
 
 const load = async (win) => { for (let i = 0; i < 4; i++) { try { await win.loadURL(URL); return; } catch (e) { await wait(800); } } throw new Error('no se pudo cargar ' + URL); };
 const js = (win, code) => win.webContents.executeJavaScript(code, true).catch(e => ({ error: String(e && e.message || e) }));
@@ -167,10 +167,10 @@ app.whenReady().then(async () => {
     // ================================================================ 2. arrastrar cues en todas las vistas y tamaños
     for (const size of [[1280, 800], [1024, 700]]) {
       win.setContentSize(size[0], size[1]); await wait(600);
-      for (const layout of ['serato', 'deck']) {
+      for (const layout of ['superior', 'deck']) {
         await js(win, `nexuraApp.setWaveLayout(${JSON.stringify(layout)}); true`); await wait(500);
         await js(win, `(() => { const d = nexuraApp.decks[0]; if (d.playing) d.pause(); d.seek(d.track.cues[2].t - 1.2); return true; })()`); await wait(400);
-        const view = layout === 'serato' ? 'superior' : 'en-deck';
+        const view = layout === 'superior' ? 'superior' : 'en-deck';
         const big = size[0] === 1280;
         // por la etiqueta, parado, +2 beats (con Q al beat)
         let r = await dragCue(win, view, 2, { by: 'label', beats: 2.2, shotName: big ? `cue-arrastrandose-${view}-1280x800` : null });
@@ -217,7 +217,7 @@ app.whenReady().then(async () => {
     } else console.log('⚠ sin el tema real (E:\\Musica): no hay captura de cues 1-4 reales');
 
     // ================================================================ 6. aviso de grid desplazado
-    await js(win, `nexuraApp.setWaveLayout('serato'); true`);
+    await js(win, `nexuraApp.setWaveLayout('superior'); true`);
     await js(win, `nexuraApp.loadToDeck('g', 1)`); await wait(1500);
     const gw = await js(win, `(() => { const e = document.querySelector('#deck1 .grid-off'); return e ? { text: e.textContent, fb: nexuraApp.decks[1].track.firstBeat } : null; })()`);
     const ms = gw && +((gw.text.match(/desplazado (\d+) ms/) || [])[1]);

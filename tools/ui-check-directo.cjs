@@ -27,7 +27,7 @@ const track = (id, title, bpm, extra = {}) => ({
   cues: Array(8).fill(null), loops: Array(8).fill(null), cueLoops: Array(8).fill(null), added: Date.now(), plays: 0, lastPlayed: 0, analyzed: true, energy: 6, sections: [], ...extra
 });
 const seed = () => [track('a', 'Clic 124', 124), track('b', 'Clic 128', 128), track('c', 'Clic 126', 126)];
-const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', aiAutoCues: false, stemsBackground: false };
+const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', aiAutoCues: false, stemsBackground: false };
 
 const load = async (win) => { for (let i = 0; i < 4; i++) { try { await win.loadURL(URL); return; } catch (e) { await wait(800); } } throw new Error('no se pudo cargar ' + URL); };
 const js = (win, code) => win.webContents.executeJavaScript(code, true).catch(e => ({ error: String(e && e.message || e) }));

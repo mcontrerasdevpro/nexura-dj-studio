@@ -32,7 +32,7 @@ function seed() {
       { id: 'sub', name: '2024', ids: ['t5', 't1'], parent: 'dance', created: now - 8000 }],
       smart: [], history: [{ id: 'h1', date: now - 3600000, entries: [{ id: 't5', title: 'Pista 05', time: now - 3600000 }] }],
       prepare: ['t9', 't5', 't2'], ytPlaylists: [] },
-    settings: { libView: 'all', crateSort: 'custom', waveLayout: 'serato', libSideW: 230, libSort: { field: 'title', dir: 1 } }
+    settings: { libView: 'all', crateSort: 'custom', waveLayout: 'superior', libSideW: 230, libSort: { field: 'title', dir: 1 } }
   };
 }
 

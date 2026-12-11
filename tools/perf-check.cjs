@@ -51,7 +51,7 @@ const data = path.join(tmp, 'data');
 fs.mkdirSync(path.join(data, 'waveforms'), { recursive: true });
 fs.writeFileSync(path.join(data, 'library.json'), JSON.stringify({ version: 1, tracks, crates: [], smart: [], history: [], prepare: [], ytPlaylists: [] }));
 fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({
-  welcomeDone: true, screenView: 'mix', viewDefaultV2: true, statsEnabled: false, autoUpdate: false, lastVersion: pkg.version, waveLayout: 'serato', libView: 'all',
+  welcomeDone: true, screenView: 'mix', viewDefaultV2: true, statsEnabled: false, autoUpdate: false, lastVersion: pkg.version, waveLayout: 'superior', libView: 'all',
   autoAnalyze: false, stemsBackground: false, stemsAuto: false, ...(PERF_MODE ? { perfMode: true } : {})
 }));
 process.env.NEXURA_USER_DATA = tmp;
@@ -133,14 +133,14 @@ async function run(win) {
     gpu: app.getGPUFeatureStatus(), audio: { latencyMs: r1(((info.base || 0) + (info.out || 0)) * 1000), baseMs: r1((info.base || 0) * 1000), outputMs: r1((info.out || 0) * 1000), sampleRate: info.sr, setting: info.latency },
     appStarted: info.started, midi: info.midi, startup: { ventanaMs: tLoaded - T_START, listaMs: tReady - T_START }, loads: Object.fromEntries(Object.entries(loads).map(([k, v]) => [k, Math.round(v)])), screen: { size: info.size, dpr: info.dpr }, layouts: {} };
   const cores = os.cpus().length;
-  for (const layout of ['serato', 'deck']) {
+  for (const layout of ['superior', 'deck']) {
     await js(win, `nexuraApp.setWaveLayout(${JSON.stringify(layout)}, false); true`);
     await wait(1500);
     metrics(win); // reinicia los contadores de CPU
     const r = await js(win, MEASURE(SECS * 1000));
     const m = metrics(win);
     const canv = await js(win, `[...document.querySelectorAll('canvas')].filter(c => c.offsetParent).map(c => [c.className || c.id, c.width, c.height])`);
-    res.layouts[layout === 'serato' ? 'SUPERIOR' : 'EN DECK'] = {
+    res.layouts[layout === 'superior' ? 'SUPERIOR' : 'EN DECK'] = {
       sonando: r.playing,
       fps: r1(r.iv.length / (r.iv.reduce((s, x) => s + x, 0) / 1000)),
       intervaloMs: { p50: r1(pct(r.iv, 0.5)), p95: r1(pct(r.iv, 0.95)), max: r1(Math.max(...r.iv)) },

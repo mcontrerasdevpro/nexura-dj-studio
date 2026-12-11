@@ -31,7 +31,7 @@ function seed() {
   return {
     library: { version: 1, tracks, crates: [{ id: 'ytc', name: 'Vídeos', ids: ['yt_vidDos00002', 'yt_vidTres0003', 'yt_vidCuatro04'], created: Date.now() }],
       smart: [], history: [], prepare: [], ytPlaylists: [] },
-    settings: { libView: 'crate:ytc', crateSort: 'custom', waveLayout: 'serato', libSideW: 230, autoAnalyze: false,
+    settings: { libView: 'crate:ytc', crateSort: 'custom', waveLayout: 'superior', libSideW: 230, autoAnalyze: false,
       autoplay: { order: 'list', transition: 'fade', fadeSecs: 2, repeat: false, skipPlayed: false } }
   };
 }
@@ -189,7 +189,7 @@ app.whenReady().then(async () => {
   await wait(900);
   await shot(win, '375x812-01-en-deck');
   win.setContentSize(1280, 800);
-  await js(win, `nexuraApp.setWaveLayout('serato'); true`);
+  await js(win, `nexuraApp.setWaveLayout('superior'); true`);
   await wait(600);
 
   // 8) Autoplay sobre una lista de vídeos (8 s, fundido de 2 s): el fundido empieza ~2 s antes del final

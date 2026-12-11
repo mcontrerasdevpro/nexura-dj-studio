@@ -195,7 +195,7 @@ app.whenReady().then(async () => {
         await shot(win, name + '-1280x800');
         await crop(win, `nexuraApp.deckUIs[0].waveDetail.c`, name + '-detalle-x2', 2);
       }
-      await js(win, `(() => { nexuraApp.setSetting('waveStyle', 'clear'); nexuraApp.setWaveLayout('serato'); return true; })()`); await wait(500);
+      await js(win, `(() => { nexuraApp.setSetting('waveStyle', 'clear'); nexuraApp.setWaveLayout('superior'); return true; })()`); await wait(500);
       await shot(win, 'onda-trance-clara-vista-superior-1280x800');
       await crop(win, `nexuraApp.waves[0].c`, 'onda-trance-clara-vista-superior-detalle', 1);
       await js(win, `nexuraApp.setWaveLayout('deck'); true`);
@@ -208,7 +208,7 @@ app.whenReady().then(async () => {
       far.wheel = A.waveZoomOf(0); far.wheel1 = A.waveZoomOf(1); return far; })()`);
     check(`Zoom de lejos: hasta 4 min a la vista («${zz && zz.lbl}»), en los dos decks (enlazado)`, zz && zz.z0 === 240 && zz.z1 === 240 && zz.lbl === '4:00' && zz.waves.flat().every(z => z === 240), zz);
     check(`Rueda del ratón sobre la onda = zoom (240 → ${zz && zz.wheel.toFixed(0)} s), y sigue enlazado`, zz && zz.wheel < 240 && zz.wheel === zz.wheel1, zz);
-    await js(win, `(() => { const A = nexuraApp; A.setScreenView('lib'); A.setWaveLayout('serato'); A.zoomWaves(1000); return true; })()`);
+    await js(win, `(() => { const A = nexuraApp; A.setScreenView('lib'); A.setWaveLayout('superior'); A.zoomWaves(1000); return true; })()`);
     await js(win, `(() => { const [a, b] = nexuraApp.decks; a.seek(a.duration * 0.3); a.play(); b.seek(20); b.play(); return true; })()`); await wait(800);
     // fps con 4 min a la vista y dos decks sonando
     const fps = await js(win, `new Promise(res => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else res(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(f); })`);

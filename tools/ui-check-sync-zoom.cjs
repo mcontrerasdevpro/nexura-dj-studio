@@ -26,7 +26,7 @@ const track = (id, title, bpm, firstBeat) => ({
 });
 const seed = () => ({
   library: { version: 1, tracks: [track('c124', 'Clic 124', 124, 0.1), track('c128', 'Clic 128', 128, 0.23)], crates: [], smart: [], history: [], prepare: [], ytPlaylists: [] },
-  settings: { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' }
+  settings: { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' }
 });
 
 const load = async (win) => { for (let i = 0; i < 4; i++) { try { await win.loadURL(URL); return; } catch (e) { await wait(800); } } throw new Error('no se pudo cargar ' + URL); };
@@ -167,7 +167,7 @@ app.whenReady().then(async () => {
   let z4 = await js(win, ZOOMS);
   check('EN DECK: rueda sobre la onda del Deck 1 → mismo zoom en los dos decks', new Set([...z4.top, ...z4.deck]).size === 1 && z4.deck[0] !== z3.deck[0], { z3, z4 });
   await shot(win, '1280x800-04-zoom-en-deck');
-  await js(win, `nexuraApp.setWaveLayout('serato'); true`);
+  await js(win, `nexuraApp.setWaveLayout('superior'); true`);
   // Ajustes → Reproducción: independiente por deck
   await js(win, `nexuraApp.settingsUI.open('play'); true`);
   await wait(500);

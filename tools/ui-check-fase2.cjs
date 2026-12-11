@@ -20,7 +20,7 @@ function seed() {
   });
   return {
     library: { version: 1, tracks: [mk(0, 'Directo', 'Tempo variable', 123, '8A'), mk(1, 'Estudio', 'Tempo fijo', 124, '9A')], crates: [], smart: [], history: [], prepare: [], ytPlaylists: [] },
-    settings: { libView: 'all', waveLayout: 'serato' }
+    settings: { libView: 'all', waveLayout: 'superior' }
   };
 }
 
