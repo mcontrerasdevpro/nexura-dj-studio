@@ -3,8 +3,8 @@
 // (window.__midi.plug / unplug, que avisan con onstatechange como el navegador). Se comprueba:
 // - al arrancar con una DDJ-FLX4: «Controladora Pioneer DJ DDJ-FLX4 detectada: perfil cargado», su perfil
 //   traduce los controles y la app le envía LEDs y vúmetros;
-// - al conectar en caliente un dispositivo sin perfil: aviso con «Configurar con el asistente», «Importar un
-//   mapeo de Mixxx» (con el enlace a la lista oficial de Mixxx) y «Ahora no»; el asistente se abre; «Ahora no»
+// - al conectar en caliente un dispositivo sin perfil: aviso con «Configurar con el asistente», «Importar mapeo
+//   de otro programa» (formatos compatibles, enlace a la lista oficial y nota de no afiliación) y «Ahora no»; el asistente se abre; «Ahora no»
 //   se recuerda (al reconectarlo no vuelve a salir) y se puede volver a abrir desde Ajustes → MIDI;
 // - Ajustes → MIDI: cada controladora con su tipo de perfil, el selector de perfil y la lista de modelos;
 // - el informe de errores lleva las controladoras (puerto y tipo de perfil) y el campo «¿Qué controladora usas?»;
@@ -83,7 +83,7 @@ app.whenReady().then(async () => {
     // ---- 2. dispositivo sin perfil (en caliente): aviso con tres opciones
     await js(win, `window.__toasts.length = 0; window.__midi.plug('Arturia BeatStep'); true`);
     s = await until(win, `(() => { const n = [...document.querySelectorAll('.ctl-notice')].find(x => /Arturia BeatStep/.test(x.textContent)); return n ? { text: n.textContent, btns: [...n.querySelectorAll('button')].map(b => b.textContent) } : null; })()`, 3000);
-    check('Al conectar un dispositivo desconocido: aviso «Controladora Arturia BeatStep detectada» con las tres opciones', s && /No hay un perfil incluido/.test(s.text) && JSON.stringify(s.btns) === JSON.stringify(['Configurar con el asistente', 'Importar un mapeo de Mixxx', 'Ahora no']), s);
+    check('Al conectar un dispositivo desconocido: aviso «Controladora Arturia BeatStep detectada» con las tres opciones', s && /No hay un perfil incluido/.test(s.text) && JSON.stringify(s.btns) === JSON.stringify(['Configurar con el asistente', 'Importar mapeo de otro programa', 'Ahora no']), s);
     await win.setContentSize(375, 812); await wait(300); await shot('375-aviso-sin-perfil');
     s = await js(win, `(() => { const r = document.querySelector('.ctl-notice').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; })()`);
     check('…a 375 px el aviso cabe en la pantalla', s.l >= 0 && s.r <= s.w, s);
@@ -98,8 +98,10 @@ app.whenReady().then(async () => {
     s = await until(win, `document.querySelector('.ctl-notice .ctl-mixxx') ? true : null`, 3000);
     check('Al reconectarlo sin haber dicho «Ahora no», el aviso vuelve a salir', s === true, s);
     await js(win, `document.querySelector('.ctl-notice .ctl-mixxx').click(); true`);
-    s = await until(win, `(() => { const m = document.querySelector('.modal'); return m && /Importar un mapeo de Mixxx/.test(m.querySelector('h2').textContent) ? { link: !!m.querySelector('.mixxx-link'), linkText: m.querySelector('.mixxx-link')?.textContent, btns: [...m.querySelectorAll('.modal-foot button')].map(b => b.textContent) } : null; })()`, 3000);
-    check('«Importar un mapeo de Mixxx» explica de dónde sacarlo, con el enlace a la página oficial y «Elegir archivo…»', s && s.link && /Mixxx/.test(s.linkText) && s.btns.includes('Elegir archivo…'), s);
+    s = await until(win, `(() => { const m = document.querySelector('.modal'); return m && m.querySelector('h2').textContent === 'Importar mapeo de otro programa' ? { link: !!m.querySelector('.mixxx-link'), linkText: m.querySelector('.mixxx-link')?.textContent, first: m.querySelector('.modal-body p, .form p')?.textContent, last: [...m.querySelectorAll('.form > *')].pop()?.textContent, imgs: m.querySelectorAll('img, svg').length, btns: [...m.querySelectorAll('.modal-foot button')].map(b => b.textContent) } : null; })()`, 3000);
+    check('«Importar mapeo de otro programa» explica de dónde sacarlo, con el enlace a la página oficial y «Elegir archivo…»', s && s.link && /Mixxx/.test(s.linkText) && s.btns.includes('Elegir archivo…'), s);
+    check('…empieza por «Formatos compatibles: Mixxx (.midi.xml)», sin logotipos, y termina con la nota de no afiliación', s && s.first === 'Formatos compatibles: Mixxx (.midi.xml)' && s.imgs === 0 && s.last === 'Nexura DJ Studio no está afiliado a los programas mencionados. Sus nombres solo indican el formato del archivo.', s);
+    await wait(500); await shot('1280-dialogo-importar');
     s = await js(win, `(async () => { let url = null; const o = nexuraApp.platform.openExternal; nexuraApp.platform.openExternal = (u) => { url = u; }; document.querySelector('.mixxx-link').click(); nexuraApp.platform.openExternal = o; return url; })()`);
     check('…el enlace abre la lista oficial de controladoras del manual de Mixxx', s === 'https://manual.mixxx.org/latest/en/hardware/manuals', s);
     // «Elegir archivo…» abre el selector (input type=file)
@@ -110,8 +112,8 @@ app.whenReady().then(async () => {
       const { parseMixxxMapping } = await import('./js/midi/mixxx-import.js');
       const xml = '<MixxxControllerPreset><info><name>Prueba</name></info><controller><controls><control><group>[Channel1]</group><key>play</key><status>0x90</status><midino>0x01</midino></control></controls></controller></MixxxControllerPreset>';
       nexuraApp.midi.applyProfile('Arturia BeatStep', parseMixxxMapping(xml, nexuraApp.actions), true);
-      const r = nexuraApp.midi.profileInfo('Arturia BeatStep').type; nexuraApp.midi.clearDevice('Arturia BeatStep'); return r; })()`);
-    check('Con un mapeo de Mixxx aplicado, el tipo de perfil es «importado»', s === 'importado', s);
+      const r = nexuraApp.midi.profileInfo('Arturia BeatStep'); nexuraApp.midi.clearDevice('Arturia BeatStep'); return r; })()`);
+    check('Con un mapeo de Mixxx aplicado, el tipo de perfil es «importado»', s && s.type === 'importado' && s.label === 'mapeo importado (Mixxx)', s);
     // «Ahora no»: se recuerda
     await js(win, `window.__midi.unplug('Arturia BeatStep'); window.__midi.plug('Arturia BeatStep'); true`);
     await until(win, `document.querySelector('.ctl-notice .ctl-later') ? true : null`, 3000);
@@ -128,7 +130,9 @@ app.whenReady().then(async () => {
     s = await until(win, `(() => { const li = [...document.querySelectorAll('.dev-list li.ctl-dev')]; return li.length ? { devs: li.map(l => ({ dev: l.dataset.dev, type: l.dataset.type, text: l.querySelector('.ctl-type').textContent, select: !!l.querySelector('select.ctl-profile'), reopen: !!l.querySelector('.ctl-reopen'), btns: [...l.querySelectorAll('button')].map(b => b.textContent) })), models: [...document.querySelectorAll('.ctl-models li')].map(x => x.querySelector('b').textContent) } : null; })()`, 3000);
     const flx = s && s.devs.find(d => d.dev === 'DDJ-FLX4'), art = s && s.devs.find(d => d.dev === 'Arturia BeatStep');
     check('Ajustes → MIDI: la DDJ-FLX4 con «perfil incluido: Pioneer DJ DDJ-FLX4» y selector de perfil', flx && flx.type === 'incluido' && /perfil incluido: Pioneer DJ DDJ-FLX4/.test(flx.text) && flx.select, flx);
-    check('…el dispositivo desconocido como «sin perfil», con asistente, Mixxx y «Mostrar el aviso de configuración»', art && art.type === 'ninguno' && /sin perfil/.test(art.text) && art.reopen && art.btns.some(b => /asistente/.test(b)) && art.btns.some(b => /Mixxx/.test(b)), art);
+    check('…el dispositivo desconocido como «sin perfil», con asistente, «Importar mapeo de otro programa» y «Mostrar el aviso de configuración»', art && art.type === 'ninguno' && /sin perfil/.test(art.text) && art.reopen && art.btns.some(b => /asistente/.test(b)) && art.btns.includes('Importar mapeo de otro programa'), art);
+    const gen = await js(win, `(() => { const m = document.querySelector('.modal'); const b = m.querySelector('button.ctl-import'); return { btn: b && b.textContent, note: !!m.querySelector('.import-disclaimer'), old: /Importar (un )?mapeo de Mixxx|Mapeo de Mixxx importado/.test(m.textContent) }; })()`);
+    check('…botón general «Importar mapeo de otro programa», nota de no afiliación y ningún texto antiguo', gen.btn === 'Importar mapeo de otro programa' && gen.note && !gen.old, gen);
     check(`…lista de modelos con perfil incluido (${s && s.models.length})`, s && s.models.length >= 9 && ['Denon DJ MC4000', 'Pioneer DJ DDJ-400', 'Pioneer DJ DDJ-FLX4', 'Pioneer DJ DDJ-SB3', 'Hercules DJControl Inpulse 300', 'Reloop Mixon 4'].every(n => s.models.includes(n)), s && s.models);
     await shot('1280-ajustes-midi');
     await win.setContentSize(375, 812); await wait(300); await shot('375-ajustes-midi');

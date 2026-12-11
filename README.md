@@ -48,7 +48,7 @@ Separa cualquier canción en **voz, batería, bajo y melodía** (stems) con tu t
 Crates y subcrates (arrastra una carpeta y se crean solas), smart crates, Prepare e historial. Importa tu biblioteca de rekordbox, Traktor, VirtualDJ o Serato, y listas M3U. **Autoplay** sobre cualquier crate, en orden o aleatorio.
 
 ### 🎛️ Tu controladora
-Funciona con **cualquier controladora MIDI**: un asistente aprende cada control moviéndolo, y hay MIDI Learn, importación de mapeos de Mixxx y monitor MIDI. Salida a tarjeta de 4 canales o a una mesa de mezclas externa.
+Funciona con **cualquier controladora MIDI**: un asistente aprende cada control moviéndolo, y hay MIDI Learn, importación de mapeos de otros programas (formato `.midi.xml`) y monitor MIDI. Salida a tarjeta de 4 canales o a una mesa de mezclas externa.
 
 </td>
 </tr>
@@ -111,7 +111,7 @@ Si aparece un aviso sobre «cuenta de servicio», ignóralo: solo afecta a otras
 Al conectar una controladora, Nexura la detecta sola. En **Ajustes → MIDI / Controladores**:
 
 - **Añadir controladora:** el asistente te pide mover cada control y detecta el tipo de mensaje, la codificación de platos y encoders y los pasos del jog.
-- **MIDI Learn** para asignar cualquier acción, **importar mapeos de Mixxx** (`.midi.xml`) y exportar/importar perfiles.
+- **MIDI Learn** para asignar cualquier acción, **importar mapeos de otros programas** (formato Mixxx `.midi.xml`; Nexura DJ Studio no está afiliado a ellos) y exportar/importar perfiles.
 - **4 decks:** aparecen solos con controladoras de 4 decks; los decks 1/3 comparten el lado izquierdo y 2/4 el derecho.
 
 Las controladoras que solo funcionan por HID no son compatibles.

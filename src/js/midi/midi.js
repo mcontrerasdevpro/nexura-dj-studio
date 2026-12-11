@@ -346,7 +346,7 @@ export class MidiManager extends Emitter {
     if (b) return { type: 'incluido', label: `perfil incluido: ${b.name}`, model: b.name, id: b.id, custom };
     if (custom) {
       const src = prof.source;
-      if (src === 'mixxx') return { type: 'importado', label: 'mapeo de Mixxx importado', custom };
+      if (src === 'mixxx') return { type: 'importado', label: 'mapeo importado (Mixxx)', custom };
       if (src === 'json') return { type: 'importado', label: 'perfil JSON importado', custom };
       return { type: 'asistente', label: src === 'asistente' ? 'configurada con el asistente' : 'configurada con MIDI Learn', custom };
     }

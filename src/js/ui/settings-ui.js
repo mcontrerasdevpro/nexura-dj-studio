@@ -18,6 +18,8 @@ const TABS = { general: 'General', audio: 'Audio', ai: '✨ IA', play: 'Reproduc
 const fmtSize = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 // Lista oficial de controladoras con mapeo en el manual de Mixxx (solo se enlaza: el usuario descarga su archivo)
 export const MIXXX_CONTROLLERS_URL = 'https://manual.mixxx.org/latest/en/hardware/manuals';
+// Importador de mapeos de otro programa: el nombre solo describe el formato del archivo
+export const IMPORT_DISCLAIMER = 'Nexura DJ Studio no está afiliado a los programas mencionados. Sus nombres solo indican el formato del archivo.';
 const BACKUP_REASONS = { auto: 'Automática', manual: 'Manual', actualizacion: 'Antes de actualizar', 'antes-de-restaurar': 'Antes de restaurar', limpieza: 'Antes de limpiar la biblioteca' };
 
 export class SettingsUI {
@@ -411,7 +413,7 @@ export class SettingsUI {
     const devs = m.devices.length ? m.devices.filter(d => d.state === 'connected').map(d => {
       const info = m.profileInfo(d.name);
       const txt = info.label + (info.custom && info.type === 'incluido' ? ` + ${info.custom} controles propios` : info.custom ? ` (${info.custom} controles)` : '') +
-        (info.type === 'ninguno' ? `${info.family ? ` · marca ${info.family}` : ''} — usa el asistente o importa un mapeo de Mixxx` : '');
+        (info.type === 'ninguno' ? `${info.family ? ` · marca ${info.family}` : ''} — usa el asistente o importa un mapeo de otro programa` : '');
       const picker = d.native ? null : (() => {
         const opts = { '': `Automático${m.catalog.match(d.name) ? ` (${m.catalog.match(d.name).name})` : ' (ninguno reconocido)'}` };
         for (const p of m.catalog.models) opts[p.id] = p.name;
@@ -425,7 +427,7 @@ export class SettingsUI {
         el('div', { class: 'row ctl-dev-actions' },
           picker ? el('label', { class: 'hint' }, 'Perfil incluido: ', picker) : null,
           btn(info.custom ? 'Reconfigurar con el asistente' : 'Configurar con el asistente', { cls: 'micro', onClick: () => this.openWizard(d.name) }),
-          btn('Importar mapeo de Mixxx', { cls: 'micro', onClick: () => this.mixxxDialog(d.name) }),
+          btn('Importar mapeo de otro programa', { cls: 'micro', onClick: () => this.mixxxDialog(d.name) }),
           info.type === 'ninguno' && (app.settings.midiDismissed || []).includes(d.name)
             ? btn('Mostrar el aviso de configuración', { cls: 'micro ctl-reopen', onClick: () => { app.closeModal(); app.reopenControllerNotice(d.name); } }) : null));
     }) : [];
@@ -481,7 +483,7 @@ export class SettingsUI {
 
     const pickFile = (accept, cb) => this.pickFile(accept, cb);
 
-    // Modelos con perfil incluido (además de los que se configuran con el asistente o un mapeo de Mixxx)
+    // Modelos con perfil incluido (además de los que se configuran con el asistente o un mapeo importado)
     const feats = (pr) => [pr.leds.length ? 'LEDs' : '', pr.vu.length ? 'vúmetros' : '', pr.decks === 4 ? '4 decks' : ''].filter(Boolean).join(', ');
     const models = el('ul', { class: 'ctl-models' },
       el('li', {}, el('b', {}, 'Denon DJ MC4000'), ' — perfil nativo (LEDs, vúmetros y jog calibrado)'),
@@ -492,12 +494,13 @@ export class SettingsUI {
 
     p.append(...[
       el('h3', {}, 'Controladoras conectadas'), el('ul', { class: 'dev-list' }, ...devs),
-      el('p', { class: 'hint' }, 'Funciona con cualquier controladora o mesa de mezclas que use MIDI por USB (Pioneer, Numark, Hercules, Reloop, Denon, Traktor, Behringer, Allen & Heath…). Los modelos de la lista de abajo se reconocen y se configuran solos; para los demás, usa el asistente o importa el mapeo de Mixxx de tu modelo. Las controladoras que funcionan solo por HID (sin MIDI) no son compatibles.'),
+      el('p', { class: 'hint' }, 'Funciona con cualquier controladora o mesa de mezclas que use MIDI por USB (Pioneer, Numark, Hercules, Reloop, Denon, Traktor, Behringer, Allen & Heath…). Los modelos de la lista de abajo se reconocen y se configuran solos; para los demás, usa el asistente o importa un mapeo de tu modelo hecho para otro programa. Las controladoras que funcionan solo por HID (sin MIDI) no son compatibles.'),
       names.length > 1 ? this.row('Configurar', select(Object.fromEntries(names.map(n => [n, n])), dev, (v) => { this.midiDev = v; m.cancelLearn(); this.render(); })) : null,
       el('div', { class: 'row' },
         btn('➕ Añadir controladora (asistente)', { cls: 'small primary', onClick: () => { if (!dev) return toast('Conecta la controladora por USB primero', 'warn'); wizard(); } }),
-        btn('Importar mapeo de Mixxx (.midi.xml)', { cls: 'small', onClick: () => this.importMixxx(dev) })),
-      el('p', { class: 'hint' }, 'Los mapeos de Mixxx se descargan de su página oficial de controladoras (', el('a', { href: '#', class: 'link', onclick: (e) => { e.preventDefault(); app.platform.openExternal(MIXXX_CONTROLLERS_URL); } }, 'manual de Mixxx → controladoras'), ') o están en la carpeta «controllers» de Mixxx si lo tienes instalado. Se traducen los controles directos; lo que dependa de scripts se completa con el asistente.'),
+        btn('Importar mapeo de otro programa', { cls: 'small ctl-import', onClick: () => this.mixxxDialog(dev) })),
+      el('p', { class: 'hint' }, 'Formatos compatibles: Mixxx (.midi.xml). Solo se lee el archivo que eliges; se traducen los controles directos y lo que dependa de scripts se completa con el asistente.'),
+      el('p', { class: 'hint import-disclaimer' }, IMPORT_DISCLAIMER),
       el('h3', {}, 'Modelos con perfil incluido'), models,
       el('p', { class: 'hint' }, 'Perfiles hechos con la documentación MIDI pública de cada fabricante. Si un control de tu modelo no responde o va al revés, cámbialo con «Aprender» o ⇅ en la lista de abajo: tus asignaciones mandan sobre el perfil incluido.'),
       dev && !m.isNative(dev) ? this.row('LEDs de la controladora', (() => {
@@ -541,17 +544,22 @@ export class SettingsUI {
     file.click();
   }
 
-  // Aviso de controladora sin perfil → «Importar un mapeo de Mixxx»: de dónde sacarlo y el selector de archivo
+  // «Importar mapeo de otro programa» (aviso de controladora sin perfil y Ajustes → MIDI): formatos compatibles,
+  // de dónde sacar el archivo y el selector. El nombre del programa solo describe el formato del archivo: sin
+  // logotipos, sin mapeos de terceros incluidos en la app y con la nota de no afiliación.
   async mixxxDialog(dev) {
     const app = this.app;
-    const link = el('a', { href: '#', class: 'link mixxx-link', onclick: (e) => { e.preventDefault(); app.platform.openExternal(MIXXX_CONTROLLERS_URL); } }, 'Página oficial de controladoras de Mixxx');
+    if (!dev) return toast('Conecta la controladora de destino primero', 'warn');
+    const link = el('a', { href: '#', class: 'link mixxx-link', onclick: (e) => { e.preventDefault(); app.platform.openExternal(MIXXX_CONTROLLERS_URL); } }, 'página oficial de controladoras de Mixxx');
     const body = el('div', { class: 'form' },
-      el('p', {}, `Si Mixxx (programa de DJ gratuito) tiene un mapeo para tu ${dev || 'controladora'}, puedes cargarlo aquí: Nexura traduce los controles directos.`),
+      el('p', { class: 'import-formats' }, 'Formatos compatibles: ', el('b', {}, 'Mixxx (.midi.xml)')),
+      el('p', {}, `Si existe un mapeo en ese formato para tu ${dev}, puedes cargarlo aquí: Nexura traduce los controles directos.`),
       el('ol', { class: 'fb-list' },
-        el('li', {}, 'Busca tu modelo en la ', link, ' y descarga su archivo .midi.xml (o búscalo en la carpeta «controllers» de Mixxx si lo tienes instalado).'),
+        el('li', {}, 'Busca tu modelo en la ', link, ' y descarga su archivo .midi.xml (si tienes ese programa instalado, también está en su carpeta «controllers»).'),
         el('li', {}, 'Pulsa «Elegir archivo…» y selecciónalo.')),
-      el('p', { class: 'hint' }, 'Lo que en Mixxx funciona con scripts (a menudo el jog) se completa después con el asistente.'));
-    const c = await app.modal('Importar un mapeo de Mixxx', body, ['Cancelar', 'Elegir archivo…']);
+      el('p', { class: 'hint' }, 'El formato original usa scripts para algunos controles (a menudo el jog): esos se completan después con el asistente.'),
+      el('p', { class: 'hint import-disclaimer' }, IMPORT_DISCLAIMER));
+    const c = await app.modal('Importar mapeo de otro programa', body, ['Cancelar', 'Elegir archivo…']);
     if (c === 1) this.importMixxx(dev);
   }
 
@@ -561,7 +569,7 @@ export class SettingsUI {
     this.pickFile('.xml,.midi.xml,text/xml', async (text) => {
       const r = parseMixxxMapping(text, app.actions);
       const n = Object.keys(r.map).length;
-      if (!n) throw new Error('No se encontró ningún control traducible en ese mapeo de Mixxx.');
+      if (!n) throw new Error('No se encontró ningún control traducible en ese archivo .midi.xml.');
       m.applyProfile(dev, r, true);
       this.render();
       const rp = r.report;
@@ -569,11 +577,11 @@ export class SettingsUI {
         el('p', {}, `«${r.name}»${r.author ? ' de ' + r.author : ''} aplicado a ${dev}.`),
         el('ul', { class: 'fb-list' },
           el('li', {}, `${n} controles importados (${rp.mappedActions} funciones) y ${rp.leds} LEDs.`),
-          rp.scripted ? el('li', {}, `${rp.scripted} controles usan scripts de Mixxx y no se pueden traducir automáticamente${rp.scriptedNames.length ? ' (p. ej. ' + rp.scriptedNames.slice(0, 5).join(', ') + ')' : ''}.`) : null,
+          rp.scripted ? el('li', {}, `${rp.scripted} controles dependen de scripts del formato original y no se pueden traducir automáticamente${rp.scriptedNames.length ? ' (p. ej. ' + rp.scriptedNames.slice(0, 5).join(', ') + ')' : ''}.`) : null,
           rp.unsupported.length ? el('li', {}, `${rp.unsupported.length} controles de funciones que esta app no tiene o de los decks 3/4.`) : null,
-          !rp.hasJog ? el('li', {}, 'El jog no venía en el mapeo (en Mixxx suele ir por script): configúralo con el asistente.') : null),
+          !rp.hasJog ? el('li', {}, 'El jog no venía en el mapeo (el formato original suele usar scripts para el jog): configúralo con el asistente.') : null),
         el('p', { class: 'hint' }, 'Con «Añadir controladora» puedes completar lo que falte; marca «Conservar las asignaciones» y salta los controles que ya funcionen.'));
-      const c = await app.modal('Mapeo de Mixxx importado', body, ['Cerrar', 'Abrir el asistente']);
+      const c = await app.modal('Mapeo importado (formato Mixxx)', body, ['Cerrar', 'Abrir el asistente']);
       if (c === 1) this.openWizard(dev); else this.open('midi');
     });
   }

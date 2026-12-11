@@ -67,6 +67,14 @@ check('Sin nombres de otros programas DJ fuera de los importadores (comentarios 
 const appNoComments = app.replace(/\/\/.*$/gm, '');
 check('app.js: solo los nombra el aviso de importar un mapeo MIDI (no el estilo de onda)', !/'serato'|"serato"/.test(appNoComments) && !/serato/i.test(read('src/js/ui/waveform.js')));
 check('util.js: el nombre antiguo solo aparece en la tabla de migración', (read('src/js/util.js').match(/serato/gi) || []).length === 1 && /OLD_WAVE_LAYOUTS = \{ serato: 'superior' \}/.test(read('src/js/util.js')));
+// rc.16 · importador de mapeos MIDI: el nombre del programa solo describe el formato del archivo
+const sui = read('src/js/ui/settings-ui.js'), midiJs = read('src/js/midi/midi.js');
+check('rc.16: botones «Importar mapeo de otro programa» (aviso de controladora sin perfil, cada controladora y general de Ajustes → MIDI)', /btn\('Importar mapeo de otro programa', \{ cls: 'micro ctl-mixxx'/.test(app) && (sui.match(/btn\('Importar mapeo de otro programa'/g) || []).length === 2);
+check('rc.16: título del diálogo, «Formatos compatibles: Mixxx (.midi.xml)» y nota de no afiliación', /app\.modal\('Importar mapeo de otro programa'/.test(sui) && /'Formatos compatibles: ', el\('b', \{\}, 'Mixxx \(\.midi\.xml\)'\)/.test(sui) && /Nexura DJ Studio no está afiliado a los programas mencionados\. Sus nombres solo indican el formato del archivo\./.test(sui));
+check('rc.16: resultado «Mapeo importado (formato Mixxx)» y estado «mapeo importado (Mixxx)»', /'Mapeo importado \(formato Mixxx\)'/.test(sui) && /'mapeo importado \(Mixxx\)'/.test(midiJs));
+const visible = (s) => s.replace(/\/\/.*$/gm, '');
+check('rc.16: sin los textos antiguos («Importar un mapeo de Mixxx», «Mapeo de Mixxx importado», «scripts de Mixxx»…)', ![app, sui, midiJs, read('src/js/ui/welcome.js')].some(s => /[mM]apeos? de Mixxx|scripts de Mixxx|en Mixxx|carpeta «controllers» de Mixxx/.test(visible(s))));
+check('rc.16: en la app no hay ningún mapeo de terceros (.midi.xml / .js de controladoras)', !walk('src').some(f => /\.midi\.xml$|controllers\//i.test(f)));
 const report = read('main/report.js');
 check('Informe técnico: «vista de onda» con el valor de la app (superior / deck), sin marcas', /vista de onda \$\{p\.layout\}/.test(report) && !BRANDS.test(report));
 

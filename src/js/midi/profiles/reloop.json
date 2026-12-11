@@ -10,5 +10,5 @@
   "Mixon"
  ],
  "mappings": [],
- "note": "Modelos sin «MIDI Map» oficial (p. ej. Mixtour Pro, Ready, Buddy): usa el asistente o importa un mapeo de Mixxx."
+ "note": "Modelos sin «MIDI Map» oficial (p. ej. Mixtour Pro, Ready, Buddy): usa el asistente o importa un mapeo de otro programa (.midi.xml)."
 }

@@ -9,5 +9,5 @@
   "DJControl"
  ],
  "mappings": [],
- "note": "Modelos sin tabla MIDI oficial (p. ej. Inpulse 200/300 MK2): usa el asistente o importa un mapeo de Mixxx."
+ "note": "Modelos sin tabla MIDI oficial (p. ej. Inpulse 200/300 MK2): usa el asistente o importa un mapeo de otro programa (.midi.xml)."
 }

@@ -348,7 +348,7 @@ class App extends Emitter {
 
   // ------------------------------------------------------------------ MIDI: controladora conectada (al arrancar o en caliente)
   // Con perfil (incluido, asistente o importado): aviso breve. Sin perfil: aviso con tres opciones (asistente,
-  // mapeo de Mixxx, «Ahora no»). «Ahora no» se recuerda por dispositivo (settings.midiDismissed) y el aviso se
+  // importar un mapeo de otro programa, «Ahora no»). «Ahora no» se recuerda por dispositivo (settings.midiDismissed) y el aviso se
   // vuelve a abrir desde Ajustes → MIDI.
   onControllerDetected({ name, info }) {
     this.feedback.log('INFO', 'midi', `Controladora detectada: ${name} · perfil ${info.type}${info.model ? ` (${info.model})` : ''}${info.custom ? ` · ${info.custom} controles propios` : ''}`);
@@ -375,7 +375,7 @@ class App extends Emitter {
         el('span', {}, `No hay un perfil incluido para este modelo${info.family ? ` (se reconoce la marca ${info.family})` : ''}. ¿Cómo quieres configurarla?`)),
       el('div', { class: 'ctl-actions' },
         btn('Configurar con el asistente', { cls: 'micro primary ctl-wizard', onClick: () => { close(); this.settingsUI.openWizard(name); } }),
-        btn('Importar un mapeo de Mixxx', { cls: 'micro ctl-mixxx', onClick: () => { close(); this.settingsUI.mixxxDialog(name); } }),
+        btn('Importar mapeo de otro programa', { cls: 'micro ctl-mixxx', onClick: () => { close(); this.settingsUI.mixxxDialog(name); } }),
         later));
     this.ctlNotices.set(name, box);
     document.body.appendChild(box);
