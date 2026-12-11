@@ -1,5 +1,10 @@
 # Novedades de Nexura DJ Studio
 
+## 1.0.0-rc.16 · diciembre de 2026
+
+### Arreglos
+- **Importar mapeo de otro programa** (aviso de controladora nueva y **⚙ Ajustes → MIDI**): el diálogo indica los formatos compatibles (Mixxx, `.midi.xml`) y aclara que Nexura DJ Studio no está afiliado a ese programa; solo se lee el archivo que tú eliges.
+
 ## 1.0.0-rc.15 · diciembre de 2026
 
 ### Guarda el tracklist de tu sesión

@@ -9,5 +9,5 @@
   "Pioneer DJ"
  ],
  "mappings": [],
- "note": "Modelos sin perfil incluido: los números MIDI cambian entre modelos. Usa el asistente o importa un mapeo de Mixxx."
+ "note": "Modelos sin perfil incluido: los números MIDI cambian entre modelos. Usa el asistente o importa un mapeo de otro programa (.midi.xml)."
 }

@@ -12,5 +12,5 @@
   "\\bPRIME"
  ],
  "mappings": [],
- "note": "MC6000MK2: su tabla oficial no indica el canal MIDI de cada deck. MC7000: Denon DJ no ha publicado su tabla MIDI. Usa el asistente o importa un mapeo de Mixxx. (La MC4000 tiene perfil nativo.)"
+ "note": "MC6000MK2: su tabla oficial no indica el canal MIDI de cada deck. MC7000: Denon DJ no ha publicado su tabla MIDI. Usa el asistente o importa un mapeo de otro programa (.midi.xml). (La MC4000 tiene perfil nativo.)"
 }

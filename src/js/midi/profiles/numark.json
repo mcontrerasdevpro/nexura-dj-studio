@@ -10,5 +10,5 @@
   "Party ?Mix"
  ],
  "mappings": [],
- "note": "Numark no publica tablas MIDI de sus controladoras (Mixtrack Pro 3, Mixtrack Pro FX, Party Mix): usa el asistente o importa un mapeo de Mixxx."
+ "note": "Numark no publica tablas MIDI de sus controladoras (Mixtrack Pro 3, Mixtrack Pro FX, Party Mix): usa el asistente o importa un mapeo de otro programa (.midi.xml)."
 }

@@ -7,7 +7,7 @@ Nexura DJ Studio funciona con **cualquier controladora MIDI** por USB. Las contr
 Conecta la controladora por USB y espera unos segundos. La app la detecta sola:
 
 - Si tiene **perfil incluido**, te dice «Controladora … detectada: perfil cargado» y ya puedes pinchar.
-- Si no tiene perfil, te ofrece **Configurar con el asistente**, importar un mapeo (`.midi.xml`) o **Ahora no** (y no vuelve a insistir con esa controladora).
+- Si no tiene perfil, te ofrece **Configurar con el asistente**, **Importar mapeo de otro programa** o **Ahora no** (y no vuelve a insistir con esa controladora).
 
 En la barra superior, la pastilla **🎛** muestra la controladora conectada. Un clic abre **⚙ Ajustes → MIDI / Controladores**.
 
@@ -47,7 +47,8 @@ El **Monitor MIDI** te enseña los mensajes que llegan de la controladora: útil
 
 ## Mapeos importados y perfiles
 
-- El botón de **importar un mapeo** carga mapeos en formato `.midi.xml`, el formato abierto en el que la comunidad comparte mapeos de muchas controladoras. Se traducen los controles directos; lo que no se pueda traducir lo completas con el asistente.
+- **Importar mapeo de otro programa** carga un mapeo que tú mismo descargas. Formatos compatibles: **Mixxx (`.midi.xml`)**. El diálogo te explica dónde conseguir el archivo de tu modelo (en la página oficial de controladoras de ese programa) y luego eliges el archivo con **Elegir archivo…**. Se traducen los controles directos; lo que el formato original resuelve con scripts (a menudo el jog) lo completas con el asistente. Al terminar verás «Mapeo importado (formato Mixxx)» y, en la lista de controladoras, «mapeo importado (Mixxx)».
+- La app no incluye mapeos de otros programas: solo lee el archivo que eliges. Nexura DJ Studio no está afiliado a los programas mencionados; sus nombres solo indican el formato del archivo.
 - **Exportar perfil JSON** / **Importar perfil JSON**: guarda tu configuración o pásala a otro ordenador.
 - **Borrar configuración de esta controladora**: empieza de cero.
 
