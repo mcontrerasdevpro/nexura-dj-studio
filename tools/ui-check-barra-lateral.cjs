@@ -41,7 +41,7 @@ function seed() {
       prepare: ['t3', 't4'],
       ytPlaylists: [{ id: 'pl1', playlistId: 'PLx', title: 'Clásicos en vídeo', ids: ['yt_v0', 'yt_v1'] }]
     },
-    settings: { libView: 'crate:c80', crateSort: 'custom', waveLayout: 'serato', crateCollapsed: ['pop', 'fx'], libHistOpen: false }
+    settings: { libView: 'crate:c80', crateSort: 'custom', waveLayout: 'superior', crateCollapsed: ['pop', 'fx'], libHistOpen: false }
   };
 }
 

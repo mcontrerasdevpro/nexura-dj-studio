@@ -10,14 +10,14 @@ const OUT = path.join(__dirname, '..', '.revision', process.argv.slice(2).find(a
 const URL = process.env.NEXURA_URL || 'http://localhost:5180/index.html';
 const SIZES = [[1870, 1100], [1496, 885], [1280, 720], [1024, 700], [700, 900]];
 const MODES = [
-  { id: 'superior', wave: 'serato' },
+  { id: 'superior', wave: 'superior' },
   { id: 'endeck', wave: 'deck' },
-  { id: '4decks', wave: 'serato', decks: '4' },
+  { id: '4decks', wave: 'superior', decks: '4' },
   { id: '4decks-endeck', wave: 'deck', decks: '4' },
-  { id: 'laptop', wave: 'serato', laptop: true },
+  { id: 'laptop', wave: 'superior', laptop: true },
   { id: 'laptop-endeck', wave: 'deck', laptop: true },
-  { id: 'fx-abierto', wave: 'serato', fx: true },     // fila de efectos desplegada con ☰
-  { id: 'youtube', wave: 'serato', yt: true }         // decks con la columna de 200 px del reproductor
+  { id: 'fx-abierto', wave: 'superior', fx: true },     // fila de efectos desplegada con ☰
+  { id: 'youtube', wave: 'superior', yt: true }         // decks con la columna de 200 px del reproductor
 ];
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -28,7 +28,7 @@ function seed() {
     year: '2020', comment: '', rating: i % 6, explicit: false, bpm: 120 + (i % 10), firstBeat: 0.1, key: '', camelot: ((i % 12) + 1) + 'A', duration: 200 + i, size: 1000 + i,
     rmsDb: -10, cues: Array(8).fill(null), loops: Array(8).fill(null), cueLoops: Array(8).fill(null), added: now - i * 86400000, plays: 0, lastPlayed: 0, analyzed: true, energy: 5, sections: []
   });
-  return { library: { version: 1, tracks, crates: [], smart: [], history: [], prepare: [], ytPlaylists: [] }, settings: { libView: 'all', waveLayout: 'serato' } };
+  return { library: { version: 1, tracks, crates: [], smart: [], history: [], prepare: [], ytPlaylists: [] }, settings: { libView: 'all', waveLayout: 'superior' } };
 }
 
 // medición dentro de la página

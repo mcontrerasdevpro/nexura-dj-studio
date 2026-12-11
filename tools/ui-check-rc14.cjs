@@ -31,7 +31,7 @@ const track = (i) => ({
 });
 const seed = () => ({
   library: { version: 1, tracks: Array.from({ length: 60 }, (_, i) => track(i)), crates: [], smart: [], history: [], prepare: [], ytPlaylists: [] },
-  settings: { welcomeDone: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' }
+  settings: { welcomeDone: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' }
 });
 
 const load = async (win) => { for (let i = 0; i < 4; i++) { try { await win.loadURL(URL); return; } catch (e) { await wait(800); } } throw new Error('no se pudo cargar ' + URL); };

@@ -28,7 +28,7 @@ function seed() {
       { id: 'dance', name: 'Dance', ids: [], created: now - 9000 },
       { id: 'y80', name: 'Años 80', ids: ['t0', 't1', 't2', 't3'], parent: 'dance', created: now - 8000 }],
       smart: [], history: [], prepare: [], ytPlaylists: [] },
-    settings: { libView: 'crate:y80', crateSort: 'custom', waveLayout: 'serato', libSideW: 230, libSort: { field: null, dir: 1 }, autoAnalyze: false,
+    settings: { libView: 'crate:y80', crateSort: 'custom', waveLayout: 'superior', libSideW: 230, libSort: { field: null, dir: 1 }, autoAnalyze: false,
       autoplay: { order: 'list', transition: 'fade', fadeSecs: 2, repeat: true, skipPlayed: false } }
   };
 }

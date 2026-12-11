@@ -29,7 +29,7 @@ function seedLoose() {
   for (let i = 0; i < 148; i++) tracks.push(video('s' + i));
   return {
     library: { version: 1, tracks, crates: [{ id: 'mix', name: 'Mezcla', ids: ['t1', 'yt_s0', 't2', 'yt_s5'], created: Date.now() }], smart: [], history: [], prepare: ['yt_s1', 't3'], ytPlaylists: [] },
-    settings: { libView: 'yt-all', crateSort: 'custom', waveLayout: 'serato', libSideW: 230 }
+    settings: { libView: 'yt-all', crateSort: 'custom', waveLayout: 'superior', libSideW: 230 }
   };
 }
 // B: lista importada de 5 vídeos; v2 también en otra lista, v3 en una crate
@@ -39,7 +39,7 @@ function seedList() {
   return {
     library: { version: 1, tracks, crates: [{ id: 'mix', name: 'Mezcla', ids: ['t0', 'yt_v3'], created: Date.now() }], smart: [], history: [], prepare: ['yt_v4'],
       ytPlaylists: [{ id: 'pla', playlistId: 'PLA', title: 'Lista A', ids: ['yt_v1', 'yt_v2', 'yt_v3', 'yt_v4', 'yt_v5'] }, { id: 'plb', playlistId: 'PLB', title: 'Lista B', ids: ['yt_v2', 'yt_v6'] }] },
-    settings: { libView: 'yt:pla', crateSort: 'custom', waveLayout: 'serato', libSideW: 230 }
+    settings: { libView: 'yt:pla', crateSort: 'custom', waveLayout: 'superior', libSideW: 230 }
   };
 }
 

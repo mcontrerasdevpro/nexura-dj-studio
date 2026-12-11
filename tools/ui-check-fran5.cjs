@@ -42,7 +42,7 @@ const seed = () => {
     track('g', 'Grid desplazado', 125, 0.48), track('h', 'Grid muy desplazado', 125, 0.455)
   ];
 };
-const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' };
+const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' };
 
 const load = async (win) => { for (let i = 0; i < 4; i++) { try { await win.loadURL(URL); return; } catch (e) { await wait(800); } } throw new Error('no se pudo cargar ' + URL); };
 const js = (win, code) => win.webContents.executeJavaScript(code, true).catch(e => ({ error: String(e && e.message || e) }));

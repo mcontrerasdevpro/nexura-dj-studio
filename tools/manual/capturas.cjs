@@ -43,7 +43,7 @@ function track(i) {
     analyzed: true, energy, sections: [], keyV: 2, keyLocked: false };
 }
 
-const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false,
+const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false,
   lastVersion: '9.9.9', aiAutoCues: false, liveMode: 'auto', panels: { fx: true, rec: true, sampler: false } };
 
 // Música sintética: intro (bombo + charles), tema (+ bajo), break (pad sin bombo), subidón (todo) y salida.
@@ -174,7 +174,7 @@ async function capture(url, outDir) {
     for (const [st, name] of [['clear', 'onda-clara'], ['bands', 'onda-bandas'], ['classic', 'onda-clasica']]) {
       await step(name, async () => { await js(`nexuraApp.setSetting('waveStyle', '${st}'); true`); await wait(500); await crop(`nexuraApp.deckUIs[0].waveDetail.c`, name, { scale: 2 }); });
     }
-    await js(`(() => { nexuraApp.setSetting('waveStyle', 'clear'); nexuraApp.setWaveLayout('serato'); nexuraApp.zoomWaves(8 / nexuraApp.waveZoomOf(0)); return true; })()`);
+    await js(`(() => { nexuraApp.setSetting('waveStyle', 'clear'); nexuraApp.setWaveLayout('superior'); nexuraApp.zoomWaves(8 / nexuraApp.waveZoomOf(0)); return true; })()`);
     await wait(400);
 
     // menú de un cue (clic derecho en el pad 1)

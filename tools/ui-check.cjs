@@ -29,7 +29,7 @@ function seed() {
       { id: 'c2', name: 'Abrir sesión', ids: ['t4', 't5'], color: '#2ee06a', created: now - 1000 },
       { id: 'c3', name: 'Cierre', ids: ['t6'], created: now - 2000 }],
       smart: [], history: [{ id: 'h1', date: now - 7200000, entries: [{ id: 't0', time: now - 7000000 }, { id: 't1', time: now - 6800000 }] }], prepare: ['t2'], ytPlaylists: [] },
-    settings: { libView: 'crate:c1', crateSort: 'alpha', libCols: ['art', 'artist', 'bpm', 'camelot', 'duration', 'rating', 'genre', 'explicit', 'plays', 'added'], waveLayout: 'serato' }
+    settings: { libView: 'crate:c1', crateSort: 'alpha', libCols: ['art', 'artist', 'bpm', 'camelot', 'duration', 'rating', 'genre', 'explicit', 'plays', 'added'], waveLayout: 'superior' }
   };
 }
 

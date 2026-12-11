@@ -227,13 +227,15 @@ export class LibraryUI {
     this.quickBtns.files.setAttribute('aria-pressed', 'false');
     if (!this.files.available) this.quickBtns.files.hidden = true;
     this.quick = el('span', { class: 'lib-quick', role: 'group', 'aria-label': 'Accesos rápidos de la biblioteca' }, ...Object.values(this.quickBtns));
-    const toolbar = el('div', { class: 'lib-toolbar' },
+    // rc.15 · «Guardar tracklist» en la vista de una sesión del Historial
+    this.tracklistBtn = btn('💾 Guardar tracklist', { cls: 'small lib-tracklist', title: 'Guardar el tracklist de esta sesión: texto para pegar en redes (.txt) o CSV', onClick: () => this.app.saveTracklist(this.viewId.slice(8)) });
+    this.analyzeBtn = btn('Analizar', { cls: 'small lib-analyze', onClick: () => this.analyzeVisible(), title: 'Analiza BPM, tonalidad, forma de onda, estructura y energía de las pistas visibles que lo necesiten, también las que tienen el beatgrid o la tonalidad de una versión anterior (respeta tus BPM y tonalidades corregidos)' });
+    const toolbar = this.toolbar = el('div', { class: 'lib-toolbar' },
       this.sideToggle,
       el('span', { class: 'view-head' }, this.viewIco, this.viewTitle), this.countEl, this.quick, this.aiMode,
       el('span', { class: 'search-box' }, this.fieldsBtn, this.searchIn, this.scopeBox), this.lockBtn,
       btn('✨ Pedir set', { cls: 'small ai-btn', title: 'Describe un set con tus palabras y la IA lo crea con tu música', onClick: () => this.app.aiPromptDialog() }),
-      btn('Analizar', { cls: 'small', onClick: () => this.app.analyzeMany(this.rows.filter(t => t.source === 'local' && (!t.analyzed || t.sections === undefined || needsGrid(t) || needsKey(t)))), title: 'Analiza BPM, tonalidad, forma de onda, estructura y energía de las pistas visibles que lo necesiten, también las que tienen el beatgrid o la tonalidad de una versión anterior (respeta tus BPM y tonalidades corregidos)' }),
-      this.cleanBtn, this.menuBtn);
+      this.tracklistBtn, this.analyzeBtn, this.cleanBtn, this.menuBtn);
     this.head = el('div', { class: 'lib-head', style: { gridTemplateColumns: GRID }, title: 'Clic: ordenar · clic derecho: elegir columnas' });
     this.head.addEventListener('contextmenu', (e) => { e.preventDefault(); this.columnsMenu(e); });
     this.scroller = el('div', { class: 'lib-scroll', tabindex: 0 });
@@ -260,6 +262,9 @@ export class LibraryUI {
     main.addEventListener('drop', (e) => { main.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); this.dropData(e.dataTransfer, { target: this.viewId.startsWith('crate:') ? this.viewId.slice(6) : undefined }); } });
     new ResizeObserver(() => this.renderRows()).observe(this.scroller);
     new ResizeObserver(() => this.placeSideRs()).observe(this.side);
+    // rc.15 · la barra se adapta a cualquier ancho (fitToolbar): al cambiar su ancho y al cambiar de vista
+    new ResizeObserver(() => this.fitSoon()).observe(toolbar);
+    new MutationObserver(() => this.fitSoon()).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
 
   // ------------------------------------------------------------ barra lateral
@@ -503,11 +508,73 @@ export class LibraryUI {
   libMenu() {
     const v = this.viewId, scoped = !['all', 'everything', 'yt-all', 'ai:next'].includes(v) && !v.startsWith('yt:');
     return [
+      ...this.fitMenuItems(),
+      ...this.tracklistMenuItems(),
       { label: 'Limpiar biblioteca…', fn: () => this.app.cleanupUI.open('all') },
       ...(scoped ? [{ label: 'Limpiar solo lo abierto…', fn: () => this.app.cleanupUI.open(v) }] : []),
       { label: 'Relocalizar archivos perdidos…', fn: () => this.app.relocateMissing() },
       { label: 'Comprobar archivos perdidos', fn: () => this.checkAllMissing() }
     ];
+  }
+  // rc.15 · lo que no cabe en la barra (fitToolbar) sigue aquí, en el menú ≡
+  fitMenuItems() {
+    if (!this.toolbar) return [];
+    const out = (e) => !!e && e.classList.contains('fit-out'), q = this.quickBtns, ap = this.toolbar.querySelector('.autoplay-lib');
+    const items = [];
+    if (out(this.countEl)) items.push({ label: this.countEl.textContent, disabled: true });
+    if (out(q.all)) items.push({ label: 'Todas las pistas', fn: () => this.setView('all') });
+    if (out(q.prep)) items.push({ label: 'Prepare' + (this.lib.prepare.length ? ` (${this.lib.prepare.length})` : ''), fn: () => this.setView('prepare') });
+    if (out(q.hist)) items.push({ label: 'Historial: última sesión', disabled: !this.lib.history.length, fn: () => this.openLastSession() });
+    if (out(q.explore)) items.push({ label: this.explore.on ? 'Explorar: cerrar' : 'Explorar por género, BPM y artista', fn: () => this.toggleExplore() });
+    if (out(q.files)) items.push({ label: 'Archivos del equipo', fn: () => q.files.click() });
+    if (out(q.add)) items.push({ label: 'Añadir música', sub: [{ label: 'Archivos…', fn: () => this.app.addFiles(false) }, { label: 'Carpeta…', fn: () => this.app.addFiles(true) }] });
+    if (out(ap)) items.push({ label: 'Autoplay…', fn: () => this.app.autoplayUI?.toggleOpen(this.menuBtn) });
+    if (out(this.analyzeBtn)) items.push({ label: 'Analizar las pistas visibles', fn: () => this.analyzeVisible() });
+    return items;
+  }
+  // «Guardar tracklist»: de la sesión abierta en el Historial o, en otra vista, de la sesión actual (o la última)
+  tracklistMenuItems() {
+    const L = this.lib, v = this.viewId;
+    if (v.startsWith('history:')) return [{ label: 'Guardar tracklist de esta sesión…', fn: () => this.app.saveTracklist(v.slice(8)) }];
+    const cur = L.session && L.session.entries.length ? L.session : null, last = cur || L.history[L.history.length - 1];
+    if (!last) return [{ label: 'Guardar tracklist (aún no hay sesiones)', disabled: true }];
+    return [{ label: cur ? 'Guardar tracklist de la sesión actual…' : `Guardar tracklist de la última sesión (${this.sessionLabel(last)})…`, fn: () => this.app.saveTracklist(last.id) }];
+  }
+  analyzeVisible() {
+    this.app.analyzeMany(this.rows.filter(t => t.source === 'local' && (!t.analyzed || t.sections === undefined || needsGrid(t) || needsKey(t))));
+  }
+
+  // ------------------------------------------------------------ barra de la tabla a cualquier ancho (rc.15)
+  // Se mide de verdad (ResizeObserver sobre la barra), sin puntos de corte fijos: con todo a la vista, si no cabe
+  // (desborda, el buscador baja de 240 px o el título se corta por debajo de 160 px) se pasan al menú ≡, de uno en
+  // uno, los botones menos usados. «Todo · Esta carpeta», el candado, «Pedir set» y ≡ no se esconden nunca; si aun
+  // así no cabe (buscador por debajo de 140 px), la barra pasa a dos filas.
+  fitSoon() {
+    if (this._fitRaf) return;
+    this._fitRaf = requestAnimationFrame(() => { this._fitRaf = 0; this.fitToolbar(); });
+  }
+  fitSteps() {
+    const q = this.quickBtns, ap = this.toolbar.querySelector('.autoplay-lib');
+    return [q.files, q.explore, q.add, this.analyzeBtn, 'icons', this.countEl, this.cleanBtn, ap, q.hist, q.prep, q.all, this.tracklistBtn, 'wrap'].filter(Boolean);
+  }
+  fitToolbar(force = false) {
+    const tb = this.toolbar;
+    if (!tb || !tb.isConnected) return;
+    const key = [tb.clientWidth, tb.childElementCount, document.body.classList.contains('view-lib'), this.root.className, this.viewTitle.textContent, this.countEl.textContent].join('|');
+    if (!force && key === this._fitKey) return;
+    this._fitKey = key;
+    tb.classList.remove('fit-icons', 'fit-wrap');
+    for (const e of tb.querySelectorAll('.fit-out')) e.classList.remove('fit-out');
+    // sin ancho (oculta) o en una sola columna (≤ 760 px), donde la barra ya va en varias filas: no se esconde nada
+    if (!tb.clientWidth || getComputedStyle(tb).flexWrap === 'wrap') return;
+    const input = this.searchIn, vt = this.viewTitle;
+    const fits = (min) => tb.scrollWidth <= tb.clientWidth + 1 && input.offsetWidth >= min && vt.clientWidth >= Math.min(vt.scrollWidth, 160) - 1;
+    for (const s of this.fitSteps()) {
+      if (s === 'wrap') { if (!fits(140)) tb.classList.add('fit-wrap'); break; }
+      if (fits(240)) break;
+      if (s === 'icons') tb.classList.add('fit-icons');
+      else if (s.offsetWidth) s.classList.add('fit-out');
+    }
   }
   setHistOpen(open) { this.app.setSetting('libHistOpen', !!open); this.renderSide(); }
   sessionLabel(h) { return new Date(h.date).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); }
@@ -520,7 +587,7 @@ export class LibraryUI {
     // la vista abierta ya no existe (lista de YouTube borrada o ningún vídeo): a YouTube o a «Todas las pistas»
     const gone = this.viewId === 'yt-all' ? !yt : this.viewId.startsWith('yt:') && !L.ytPlaylists.some(p => 'yt:' + p.id === this.viewId);
     if (gone) this.setView(yt ? 'yt-all' : 'all');
-    const libMenu = this.libMenu();
+    const libMenu = () => this.libMenu();
     // BIBLIOTECA: vistas fijas e Historial (plegable, con sus sesiones)
     const lib = [];
     if (hit('Todas las pistas')) lib.push(this.sideItem('all', 'Todas las pistas', local, { icon: 'lib', menu: libMenu }));
@@ -536,7 +603,7 @@ export class LibraryUI {
         icon: 'hist', depth: 1,
         menu: [
           { label: 'Reiniciar pistas tocadas de esta sesión', fn: () => { L.resetPlayed(h.id); this.app.toast('Marcas de la sesión reiniciadas', 'ok'); } },
-          { label: 'Exportar CSV', fn: () => this.app.exportHistory(h.id) }
+          { label: 'Guardar tracklist…', fn: () => this.app.saveTracklist(h.id) }
         ]
       })));
     }
@@ -843,6 +910,7 @@ export class LibraryUI {
     this.root.classList.toggle('ai-view', isAi);
     this.root.classList.toggle('all-view', this.viewId === 'all');
     this.root.classList.toggle('files-view', this.viewId === 'files');
+    this.root.classList.toggle('hist-view', this.viewId.startsWith('history:'));
     const fields = this.app.settings.searchFields;
     const global = this.isGlobal();
     this.root.classList.toggle('global-search', global);
@@ -881,6 +949,7 @@ export class LibraryUI {
         ? `Buscar (${fl}) o pegar un enlace de YouTube o Spotify  ·  Ctrl+F`
         : this.viewId === 'files' ? `Buscar en esta carpeta (${fl})  ·  Ctrl+F` : `Buscar en «${name}» (${fl})  ·  Ctrl+F`;
     this.refreshLock();
+    this.fitSoon();
     for (const h of this.head.children) {
       h.classList.toggle('sorted', h.dataset.key === this.sort.field);
       h.dataset.dir = this.sort.dir > 0 ? '▲' : '▼';

@@ -466,7 +466,7 @@ export class WaveDetail {
     // en la vista «en deck», la coloración espectral real low/mid/high); lo ya reproducido, atenuado
     const wave = this.wave, style = waveStyleOf(this.app);
     if (wave) {
-      const solid = this.isGlobal && this.app.waveLayout === 'serato' ? DECK_COLORS[d.idx] : null;
+      const solid = this.isGlobal && this.app.waveLayout === 'superior' ? DECK_COLORS[d.idx] : null;
       const X0 = t0 * pxPerSec;
       for (let i = Math.floor(X0 / TILE); i * TILE < X0 + w; i++) {
         if (i < 0) continue;

@@ -39,7 +39,7 @@ const CRATES = [
   { id: 'voc', name: 'VOCALES', ids: Array.from({ length: 217 }, (_, i) => 't' + i) },
   { id: 'mel', name: 'MELODIAS', ids: Array.from({ length: 120 }, (_, i) => 't' + (217 + i)) }
 ];
-const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', aiAutoCues: false };
+const SETTINGS = { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', aiAutoCues: false };
 
 const load = async (win) => { for (let i = 0; i < 4; i++) { try { await win.loadURL(URL); return; } catch (e) { await wait(800); } } throw new Error('no se pudo cargar ' + URL); };
 const js = (win, code) => win.webContents.executeJavaScript(code, true).catch(e => ({ error: String(e && e.message || e) }));

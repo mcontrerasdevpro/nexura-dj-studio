@@ -1,5 +1,6 @@
 // Nexura DJ Studio — aplicación principal
-import { Emitter, el, $, toast, debounce, fmtTime, clamp, waveZoomKey, recStamp } from './util.js';
+import { Emitter, el, $, toast, debounce, fmtTime, clamp, waveZoomKey, recStamp, waveLayoutOf } from './util.js';
+import { tracklistText, tracklistFileName } from './library/tracklist.js';
 import { platform, isDesktop } from './platform.js';
 import { AudioEngine, encodeWav } from './audio/engine.js';
 import { Mp3Stream, mp3Available, recFormatOf, recKbpsOf } from './audio/mp3.js';
@@ -129,6 +130,8 @@ class App extends Emitter {
     // los ajustes se guardan enteros), así que no se sabe quién la eligió: todos empiezan una vez en Biblioteca y
     // desde entonces se recuerda la que elijan (botón ▤ BIBLIOTECA, F10 o Ajustes)
     if (saved && !saved.viewDefaultV2) { this.settings.screenView = 'lib'; this.settings.viewDefaultV2 = true; this.saveSettingsSoon(); }
+    // rc.15: el estilo de onda SUPERIOR se guardaba con un nombre interno antiguo; pasa a «superior» sin perder la elección
+    if (saved && saved.waveLayout && saved.waveLayout !== waveLayoutOf(saved.waveLayout)) { this.settings.waveLayout = waveLayoutOf(saved.waveLayout) || 'superior'; this.saveSettingsSoon(); }
     this.settings.expansions = { ...DEFAULTS.expansions, ...(this.settings.expansions || {}) };
     this.settings.autoplay = autoplayOptions(this.settings.autoplay);
     this.settings.theme = applyTheme(this.settings.theme);
@@ -447,7 +450,7 @@ class App extends Emitter {
     // la vista se aplica antes de crear la biblioteca: su densidad depende de ella
     this.screenView = this.settings.screenView === 'lib' ? 'lib' : 'mix';
     document.body.classList.toggle('view-lib', this.screenView === 'lib');
-    this.waveLayout = this.settings.waveLayout === 'deck' ? 'deck' : 'serato';
+    this.waveLayout = waveLayoutOf(this.settings.waveLayout) || 'superior';
     this.waveLayoutToggle = $('#wave-layout-toggle');
     this.waveLayoutToggle?.querySelectorAll('[data-wave-layout]').forEach((button) => {
       button.addEventListener('click', () => this.setWaveLayout(button.dataset.waveLayout));
@@ -512,6 +515,17 @@ class App extends Emitter {
     this.loadUI = new LoadUI(this);
     $('#top-right').append(this.live.btn, this.feedbackBtn, this.autoplayUI.ind, this.autoplayUI.topBtn, this.automixBtn, this.laptopToggle, this.viewToggle, this.mixerToggle, this.fxToggle, this.samplerToggle, this.recBtn, this.recTime, this.loadUI.pill, this.outStatus, this.midiStatus,
       this.helpBtn, this.fsBtn, btn('⚙', { cls: 'small icon', title: 'Ajustes', onClick: () => this.settingsUI.open() }), this.clock);
+    // rc.15: el reloj se oculta cuando no cabe en la barra superior (p. ej. a 1366 px sobresalía y daba scroll
+    // horizontal); se mide de verdad, también cuando aparecen el tiempo de grabación o el indicador del Autoplay
+    const fitClock = () => {
+      const bar = $('#topbar'), right = $('#top-right');
+      this.clock.hidden = false;
+      if (right.scrollWidth > right.clientWidth + 1 || bar.scrollWidth > bar.clientWidth + 1) this.clock.hidden = true;
+    };
+    // (en el fotograma siguiente: ocultar el reloj cambia el tamaño de lo observado y no debe hacerse dentro del aviso)
+    let clockRaf = 0;
+    const clockRO = new ResizeObserver(() => { if (!clockRaf) clockRaf = requestAnimationFrame(() => { clockRaf = 0; fitClock(); }); });
+    clockRO.observe($('#topbar')); clockRO.observe($('#top-right'));
     // fran8: entre − y + se ve cuánto tema cabe en la onda (de 1,5 s a 4 min); la rueda del ratón sobre la onda también hace zoom
     this.zoomLabel = el('span', { class: 'wave-zoom-lbl', id: 'wave-zoom-lbl', title: 'Tiempo de tema que se ve en la onda. Rueda del ratón sobre la onda: zoom' });
     this.showZoomLabel = () => {
@@ -562,7 +576,8 @@ class App extends Emitter {
   openManual() { this.platform.openExternal(this.manualUrl()); }
 
   setWaveLayout(mode, persist = true) {
-    if (!['deck', 'serato'].includes(mode)) return;
+    mode = waveLayoutOf(mode);
+    if (!mode) return;
     this.waveLayout = mode;
     document.body.dataset.waveLayout = mode;
     this.waveLayoutToggle?.querySelectorAll('[data-wave-layout]').forEach((button) => {
@@ -1596,12 +1611,25 @@ class App extends Emitter {
     toast(`Set creado: ${plan.set.length} pistas (~${mins} min) · ${f} · ${req.engine}`, 'ok', 7000);
   }
 
-  exportHistory(id) {
-    const csv = this.library.historyCsv(id);
+  // rc.15 · «Guardar tracklist» de una sesión del Historial: texto simple (por defecto, para pegar en redes) o CSV
+  async saveTracklist(id) {
+    const s = this.library.history.find(h => h.id === id);
+    if (!s || !s.entries.length) { toast('Esa sesión no tiene temas', 'warn'); return; }
+    const opt = (v, label, hint) => el('label', { class: 'tl-opt' },
+      el('input', { type: 'radio', name: 'tl-format', value: v, checked: v === 'txt' }), el('span', {}, el('b', {}, label), el('small', {}, hint)));
+    const n = s.entries.length;
+    const body = el('div', { class: 'form tl-form' },
+      el('p', { class: 'hint' }, `${n === 1 ? '1 tema' : n + ' temas'} · sesión del ${new Date(s.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}`),
+      opt('txt', 'Texto simple (.txt)', 'Una línea por tema con la hora y «Artista – Título». Listo para pegar en redes'),
+      opt('csv', 'CSV (hoja de cálculo)', 'Hora, deck, artista, título, BPM y tonalidad'));
+    if (await this.modal('Guardar tracklist', body, ['Cancelar', 'Guardar']) !== 1) return;
+    const csv = body.querySelector('input[value="csv"]').checked;
+    const text = csv ? '﻿' + this.library.historyCsv(id) : tracklistText(s, this.library.tracks);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
-    a.download = 'historial-nexura.csv';
+    a.href = URL.createObjectURL(new Blob([text], { type: csv ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' }));
+    a.download = tracklistFileName(s, csv ? 'csv' : 'txt');
     a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
 
   async samplerLoadDialog(i) {

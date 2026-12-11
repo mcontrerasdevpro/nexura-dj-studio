@@ -27,6 +27,12 @@ export function recStamp(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}`;
 }
 
+// rc.15 · estilo de la onda: «deck» (botón EN DECK) o «superior» (SUPERIOR, el de serie). Las versiones anteriores
+// guardaban SUPERIOR con otro nombre interno: se traduce aquí, así quien lo tenía elegido lo conserva (migración)
+export const WAVE_LAYOUTS = ['deck', 'superior'];
+const OLD_WAVE_LAYOUTS = { serato: 'superior' };
+export function waveLayoutOf(v) { return WAVE_LAYOUTS.includes(v) ? v : OLD_WAVE_LAYOUTS[v] || null; }
+
 export function hashId(str) {
   // FNV-1a 53 bits → id estable a partir de la ruta del archivo
   let h1 = 0x811c9dc5, h2 = 0x1000193;

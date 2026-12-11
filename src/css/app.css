@@ -403,7 +403,7 @@ input:focus, select:focus { border-color: var(--focus); }
 .fader.pitch .fader-thumb::after { background: var(--pitch-ind); }
 
 /* 5. Formas de onda y decks ------------------------------------------------ */
-/* Modo SERATO: formas de onda completas arriba */
+/* Estilo SUPERIOR: formas de onda completas arriba */
 #waves { position: relative; display: grid; grid-template-rows: 70px 70px; gap: 3px; }
 .wave { width: 100%; height: 100%; display: block; border-radius: var(--radius); border: 1px solid var(--line); cursor: grab; background: var(--wave-bg); }
 .wave:active { cursor: grabbing; }
@@ -444,7 +444,7 @@ body[data-wave-layout="deck"] #waves { display: none; }
 .deck-clock.elapsed-clock small { color: var(--clock-small, color-mix(in srgb, var(--dc) 70%, #fff)); }
 .deck-clock.remain-clock { border-color: var(--line2); }
 .deck-clock .remain.warn { color: var(--err); }
-/* En modo SERATO el panel se reduce a dos marcadores de tiempo en línea */
+/* Con el estilo SUPERIOR el panel se reduce a dos marcadores de tiempo en línea */
 body:not([data-wave-layout="deck"]) .deck-wave-panel { display: flex; justify-content: space-between; }
 body:not([data-wave-layout="deck"]) .deck-detail-wave { display: none; }
 body:not([data-wave-layout="deck"]) .deck-clock { width: auto; height: auto; flex-direction: row; gap: 7px; padding: 2px 10px; border-radius: var(--radius); border-width: 1px; font-size: 13px; }
@@ -673,7 +673,25 @@ body:not([data-wave-layout="deck"]) .deck-clock { width: auto; height: auto; fle
 
 .lib-main { background: var(--lib); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; position: relative; overflow: hidden; }
 .lib-main.drop { border-color: var(--drop-line); }
-.lib-toolbar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-bottom: 1px solid var(--side-line); }
+.lib-toolbar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-bottom: 1px solid var(--side-line); overflow: hidden; }
+/* rc.15 · barra a cualquier ancho (library-ui.js → fitToolbar): solo ceden el título y el buscador; lo que no cabe
+   (.fit-out) pasa al menú ≡, los accesos rápidos se quedan en icono (.fit-icons) y, como último recurso, dos filas */
+.lib-toolbar > :not(.view-head):not(.search-box) { flex-shrink: 0; }
+.lib-toolbar > .view-head { flex-shrink: 1000; } /* primero se acorta el título (hasta 160 px) y luego el buscador */
+.lib-toolbar .btn { white-space: nowrap; }
+.lib-toolbar .fit-out { display: none !important; }
+.lib-toolbar.fit-icons .lib-qbtn .qb-l { display: none; }
+.lib-toolbar.fit-wrap { flex-wrap: wrap; overflow: visible; }
+.btn.lib-tracklist { display: none; }
+.hist-view .btn.lib-tracklist { display: inline-block; }
+/* diálogo «Guardar tracklist»: texto simple o CSV */
+.tl-form { display: flex; flex-direction: column; gap: 8px; min-width: min(380px, 80vw); }
+.tl-opt { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--radius); cursor: pointer; }
+.tl-opt:has(input:checked) { border-color: var(--sel-line); background: var(--sel); color: var(--sel-text); }
+.tl-opt input { margin-top: 3px; accent-color: var(--sel-bar); }
+.tl-opt span { display: flex; flex-direction: column; gap: 2px; }
+.tl-opt small { color: var(--muted); font-size: 11.5px; }
+.tl-opt:has(input:checked) small { color: var(--sel-text); opacity: .8; }
 /* cabecera de la tabla: icono del tipo + ruta («Dance › Años 80») + «N pistas · duración» */
 .view-head { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 38%; }
 .view-ico { display: inline-flex; flex: none; }
@@ -1503,12 +1521,6 @@ body.view-lib .lib-quick { display: inline-flex; gap: 3px; flex: none; }
 .lib-qbtn .qb-n { font: 10.5px var(--mono); color: var(--side-muted); }
 .lib-qbtn .qb-n:empty { display: none; }
 .lib-qbtn.on .qb-n { color: var(--sel-text); }
-/* sin sitio en la barra (≤ 1600 px): solo icono (el nombre, en el texto de ayuda) y el buscador conserva su ancho */
-@media (max-width: 1600px) {
-  body.view-lib .lib-qbtn .qb-l { display: none; }
-  body.view-lib .lib-toolbar .search { min-width: 150px; }
-  body.view-lib .lib-toolbar .view-head { flex: 0 1 auto; min-width: 70px; }
-}
 .lib-qbtn:focus-visible, .ex-item:focus-visible { outline: 2px solid var(--sel-bar); outline-offset: -1px; }
 .lib-explore { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 6px; height: 158px; padding: 6px 8px; border-bottom: 1px solid var(--side-line); }
 .ex-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side-bg); border: 1px solid var(--side-line); border-radius: var(--radius); overflow: hidden; }
@@ -1740,8 +1752,10 @@ body:has(.midi-notice) .load-notice { bottom: 76px; }
 .st.played-now { color: #06210f; background: var(--ok); border-radius: 3px; font-size: 11px; }
 .st.played-ever { color: var(--muted); font-weight: 700; opacity: .75; }
 /* buscador: más grande y claro (fran8), con «Todo · Esta carpeta» pegado */
-.search-box { flex: 1 1 240px; min-width: 220px; display: flex; align-items: center; gap: 6px; }
-.lib-toolbar .search-box input.search { flex: 1; min-width: 150px; height: 32px; padding: 5px 10px; font-size: 14px; border: 1px solid var(--line2); border-radius: 6px; background: var(--field); color: var(--text); }
+/* rc.15: sin min-width fijo: la caja no puede quedar más estrecha que su contenido (lupa + 140 px + «Todo · Esta carpeta») */
+.search-box { flex: 1 1 420px; display: flex; align-items: center; gap: 6px; }
+.search-box > :not(input) { flex-shrink: 0; }
+.lib-toolbar .search-box input.search { flex: 1; width: 0; min-width: 140px; height: 32px; padding: 5px 10px; font-size: 14px; border: 1px solid var(--line2); border-radius: 6px; background: var(--field); color: var(--text); }
 .lib-toolbar .search-box input.search:focus { border-color: var(--sel-line); outline: 2px solid var(--sel-bar); outline-offset: 0; }
 #library.dense .lib-toolbar .search-box input.search { height: 30px; padding: 4px 10px; font-size: 13.5px; }
 .search-scope { flex: none; display: inline-flex; border: 1px solid var(--side-btn-line); border-radius: 6px; overflow: hidden; }

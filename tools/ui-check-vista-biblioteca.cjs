@@ -37,7 +37,7 @@ const seed = () => {
   ];
   return {
     library: { version: 1, tracks, crates, smart: [], history: [{ id: 'h1', date: Date.now() - 86400e3, entries: tracks.slice(2, 12).map((t, i) => ({ id: t.id, at: Date.now() - 86400e3 + i * 240e3 })) }], prepare: tracks.slice(5, 9).map(t => t.id), ytPlaylists: [] },
-    settings: { welcomeDone: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', libCols: ['artist', 'bpm', 'camelot', 'duration', 'rating', 'genre', 'album', 'plays', 'comment', 'added'] }
+    settings: { welcomeDone: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9', libCols: ['artist', 'bpm', 'camelot', 'duration', 'rating', 'genre', 'album', 'plays', 'comment', 'added'] }
   };
 };
 

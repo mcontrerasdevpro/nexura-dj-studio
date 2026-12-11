@@ -23,7 +23,7 @@ const track = (id, title, bpm, firstBeat) => ({
 });
 const seed = () => ({
   library: { version: 1, tracks: [track('c125', 'Clic 125', 125, 0.1), track('c128', 'Clic 128', 128, 0.23)], crates: [], smart: [], history: [], prepare: [], ytPlaylists: [] },
-  settings: { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'serato', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' }
+  settings: { welcomeDone: true, screenView: 'mix', viewDefaultV2: true, libView: 'all', waveLayout: 'superior', autoAnalyze: false, autoGain: false, lastVersion: '9.9.9' }
 });
 
 const load = async (win) => { for (let i = 0; i < 4; i++) { try { await win.loadURL(URL); return; } catch (e) { await wait(800); } } throw new Error('no se pudo cargar ' + URL); };
@@ -141,7 +141,7 @@ app.whenReady().then(async () => {
   const sd = await js(win, SCAN('#deck0 .deck-detail-wave'));
   check('EN DECK, cabezal 25 %: la línea está al 25 % de la onda del deck', sd && sd.head != null && Math.abs(sd.head - sd.w * 0.25) <= 2, sd);
   await shot(win, '1280x800-cabezal-25-en-deck');
-  await js(win, `nexuraApp.setWaveLayout('serato'); nexuraApp.setSetting('playheadPos', 'third'); true`);
+  await js(win, `nexuraApp.setWaveLayout('superior'); nexuraApp.setSetting('playheadPos', 'third'); true`);
   await wait(900);
   await load(win);
   await wait(2500);
