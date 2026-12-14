@@ -9,7 +9,7 @@ import { SyncManager, SYNC_TICK_MS } from './audio/sync.js';
 import { FxUnit, EFFECTS, BEAT_VALUES } from './audio/fx.js';
 import { Sampler } from './audio/sampler.js';
 import { ExpansionManager } from './audio/expansions.js';
-import { Analyzer, needsGrid, needsKey, keyFieldsOf } from './analysis/analyzer.js';
+import { Analyzer, needsGrid, needsKey, keyFieldsOf, needsAudibleEnd, audibleEndFields } from './analysis/analyzer.js';
 import { Library } from './library/library.js';
 import { YouTubeService } from './youtube/youtube.js';
 import { SpotifyService } from './spotify/spotify.js';
@@ -56,7 +56,7 @@ const DEFAULTS = {
   // latency (rc.10): low = Baja · normal = Equilibrada (por defecto) · safe = Segura (live/load-core.js → LATENCY)
   // liveMode: modo «sesión en directo» (auto = Automático, on = Siempre activado, off = Desactivado)
   outputMode: 'auto', masterDevice: '', cueDevice: '', latency: 'normal', liveMode: 'auto',
-  pitchRange: 0.08, keylockDefault: false, quantize: true, cueLoops: true, aiAutoCues: true, aiEnergyMode: 'keep', automixBars: 16, autoplay: { ...AUTOPLAY_DEFAULTS }, ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: '', syncPhase: true, syncAlign: 'bar', waveOffsetMs: 0, autoGain: true,
+  pitchRange: 0.08, keylockDefault: false, quantize: true, cueLoops: true, aiAutoCues: true, aiEnergyMode: 'keep', automixBars: 16, automixAdvanceBars: 0, autoplay: { ...AUTOPLAY_DEFAULTS }, ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: '', syncPhase: true, syncAlign: 'bar', waveOffsetMs: 0, autoGain: true,
   minBpm: 85, maxBpm: 175, motorStart: 4, motorStop: 4, jogSensitivity: 1,
   invertPitch: false, mc4000PhonesMidi: false, midiProfiles: {}, xfCurve: 'smooth', waveZoom: 6, waveZoomLink: true, waveZoomDecks: null, perfMode: false,
   historyAfter: 30, slipRelease: 0,
@@ -1030,6 +1030,11 @@ class App extends Emitter {
         if (!keyOnly) await this.applyAutoCues(t);
         wave = await this.analyzer.getWave(t.id);
       } catch (e) { console.error(e); toast('Error al analizar: ' + e.message, 'error'); }
+    }
+    // rc.17: pista analizada antes de que existiera el fin audible: se calcula con la onda guardada (milisegundos,
+    // sin decodificar ni reanalizar nada) para el punto de mezcla del Automix y del Autoplay
+    if (wave && needsAudibleEnd(t)) {
+      try { this.library.update(t.id, audibleEndFields(wave, t.duration || d.duration)); } catch (e) { console.warn('fin audible', e); }
     }
     if (d.track === t) {
       this.waves[idx].setWave(wave);

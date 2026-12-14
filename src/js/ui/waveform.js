@@ -643,6 +643,13 @@ export class WaveDetail {
   }
 }
 
+// Mezcla automática prevista en este deck ({ t, len }) o null (rc.17)
+function autoMark(d) {
+  const app = d.app;
+  if (!app || !d.track || d.isYT || !d.duration) return null;
+  try { return (app.autoplay && app.autoplay.markFor(d)) || (app.automix && app.automix.markFor(d)) || null; } catch (_) { return null; }
+}
+
 export class WaveOverview {
   constructor(canvas, deck) {
     this.c = canvas; this.deck = deck; this.wave = null; this.cache = null;
@@ -714,7 +721,10 @@ export class WaveOverview {
     const vt = d.visualTime;
     const blink = d.duration - vt < 30 && d.playing ? Math.floor(performance.now() / 400) % 2 : 0;
     const style = waveStyleOf(d.app);
-    const key = `${w}|${h}|${dpr}|${d.duration ? Math.round(vt / d.duration * w * dpr) : 0}|${blink}|${this.wave ? 1 : 0}|${style}|${TC['overview-bg']}`;
+    // rc.17: dónde empezará la mezcla del Autoplay o del Automix (solo en el deck que suena con uno de ellos activo)
+    const mk = autoMark(d);
+    const mkKey = mk && d.duration ? `${Math.round(mk.t / d.duration * w)}-${Math.round(mk.len / d.duration * w)}` : '';
+    const key = `${w}|${h}|${dpr}|${d.duration ? Math.round(vt / d.duration * w * dpr) : 0}|${blink}|${this.wave ? 1 : 0}|${style}|${TC['overview-bg']}|${mkKey}`;
     if (!this.dirty && key === this.lastKey) return;
     this.dirty = false; this.lastKey = key;
     const { ctx } = fitCanvas(this.c);
@@ -745,6 +755,13 @@ export class WaveOverview {
       for (const m of tempoChanges(d.track)) { const x = (m.t / d.duration) * w; ctx.beginPath(); ctx.moveTo(x - 4, h); ctx.lineTo(x + 4, h); ctx.lineTo(x, h - 6); ctx.fill(); }
     }
     // (fran8: sin los triángulos de las secciones del análisis: ver WaveDetail.draw)
+    // rc.17: mezcla automática prevista: raya discontinua en el inicio y franja arriba con lo que dura
+    if (mk && Number.isFinite(mk.t) && mk.t < d.duration) {
+      const x0 = (mk.t / d.duration) * w, x1 = Math.min(w, ((mk.t + (mk.len || 0)) / d.duration) * w);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillRect(x0, 0, Math.max(2, x1 - x0), 3);
+      for (let y = 0; y < h; y += 6) ctx.fillRect(x0, y, 1, 3);
+    }
     // aviso de final de pista (últimos 30 s)
     const remain = d.duration - vt;
     ctx.fillStyle = remain < 30 && d.playing && Math.floor(performance.now() / 400) % 2 ? '#f04848' : '#ffffff';

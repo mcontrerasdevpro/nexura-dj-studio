@@ -33,6 +33,24 @@ Con **✨ AUTOMIX** (o <kbd>F7</kbd>) **la IA pincha sola**: elige el siguiente 
 
 Para empezar, carga o selecciona un tema. Si no quedan temas compatibles, te avisa: «Automix: no quedan pistas compatibles. Añade pistas a Prepare.».
 
+## Dónde empieza la mezcla automática
+
+El Automix y el Autoplay con **Mezcla con sync** eligen el momento de mezclar como lo harías tú:
+
+1. **Tu cue de Salida.** Si el tema tiene un cue llamado **Salida** (el tuyo o el automático **4 Salida**), la mezcla empieza ahí. Solo se usa si está a partir del 40 % del tema y si da tiempo a hacer la transición entera antes de que el tema deje de sonar. El automático, además, solo cuenta si está a **32 compases o menos** del final, porque suele caer en el último subidón y más lejos la mezcla empezaría demasiado pronto. El que pones tú se respeta siempre.
+2. **El outro.** Si no hay Salida, la mezcla empieza donde el análisis detecta el final del tema (la parte que se va vaciando).
+3. **El final que se oye.** Si tampoco hay outro, la mezcla se calcula hacia atrás desde el momento en que el tema **deja de sonar de verdad**, no desde el final del archivo. Así, en los temas que acaban con un fundido largo o con unos segundos de silencio, la transición no cae sobre una parte casi muda.
+
+En todos los casos la mezcla empieza en el primer beat de un compás y termina antes de que el tema deje de sonar. Con **Fundido**, el Autoplay también termina el fundido donde el tema deja de sonar.
+
+Mientras el Automix o el Autoplay pinchan, la vista general de la onda del tema que suena marca **dónde empezará la mezcla**: una raya discontinua blanca en el inicio y una franja arriba con lo que dura la transición.
+
+### Adelantar la mezcla
+
+Si prefieres que las transiciones empiecen antes, ve a **⚙ Ajustes → ✨ IA → Adelantar la mezcla (compases)** y elige de **0 a 16 compases** (de serie, 0). La mezcla empieza esos compases antes del punto elegido, siempre a compás y nunca antes del 40 % del tema. No cambia la duración de la transición ni la forma de mezclar.
+
+El momento en que deja de sonar cada tema se calcula al analizarlo. En los temas que ya tenías analizados se calcula solo, en un instante, la primera vez que se cargan en un deck: no hace falta volver a analizar la biblioteca.
+
 ## Siguiente pista (IA)
 
 En el árbol, **BIBLIOTECA → Siguiente pista (IA)** te muestra los temas que **mejor mezclan con el que suena**:

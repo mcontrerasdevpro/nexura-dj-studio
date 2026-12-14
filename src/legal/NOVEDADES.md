@@ -1,5 +1,10 @@
 # Novedades de Nexura DJ Studio
 
+## 1.0.0-rc.17 · diciembre de 2026
+
+### Mejoras
+- **Punto de mezcla del Autoplay y del Automix**: la mezcla con sync empieza en tu cue de **Salida**, si no en el outro y, si no, antes de que el tema **deje de sonar de verdad** (ya no se pierde en fundidos largos ni en silencios finales). Nuevo ajuste **⚙ Ajustes → ✨ IA → Adelantar la mezcla** (0-16 compases) y la vista general de la onda marca dónde empezará la mezcla.
+
 ## 1.0.0-rc.16 · diciembre de 2026
 
 ### Arreglos

@@ -13,6 +13,7 @@ import { LATENCY, realLatencyMs } from '../live/load-core.js';
 import { waveOffsetControl, WAVE_OFFSET_HINT } from './wave-calib.js';
 import { WAVE_STYLES } from './waveform.js';
 import { REC_CHOICES, recChoiceOf, setRecChoice } from './rec-ui.js';
+import { ADVANCE_MAX_BARS } from '../ai/mixpoint-core.js';
 
 const TABS = { general: 'General', audio: 'Audio', ai: '✨ IA', play: 'Reproducción', library: 'Biblioteca', midi: 'MIDI / Controladores', expansions: 'Expansiones', youtube: 'YouTube', spotify: 'Spotify', keys: 'Atajos', about: 'Acerca de' };
 const fmtSize = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
@@ -252,7 +253,8 @@ export class SettingsUI {
       el('h3', {}, 'Asistente IA'),
       el('p', { class: 'set-note' }, 'Todo funciona en tu ordenador: ningún dato ni pista sale de él.'),
       this.row('Cues automáticos al analizar', this.toggle('aiAutoCues'), 'Los 4 cues de un DJ, en el primer beat del compás y cuadrados a frase (pads 1-4): 1 Beat (entra el bombo), 2 Subidón (el primero), 3 Principal (el subidón fuerte, por donde se suele entrar) y 4 Salida (el último subidón o donde empieza a vaciarse). Nunca en los últimos 25 s; si una parte no está clara, no se pone. Tus cues, y los automáticos que muevas o renombres, no se tocan nunca'),
-      this.row('Compases de transición del Automix', this.number('automixBars', 4, 64, 4), 'Duración del fundido entre pistas (16 = transición larga clásica)'),
+      this.row('Compases de transición del Automix', this.number('automixBars', 4, 64, 4), 'Duración del fundido entre pistas (16 = transición larga clásica). También la usa el Autoplay en «Mezcla con sync»'),
+      this.row('Adelantar la mezcla (compases)', this.number('automixAdvanceBars', 0, ADVANCE_MAX_BARS, 1), 'La mezcla automática empieza en el cue de Salida, en el outro o antes de que el tema deje de sonar. Con este ajuste empieza esos compases antes (0 = sin adelantar), siempre a compás y nunca antes del 40 % del tema'),
       ...this.stemsRows(),
       el('h3', {}, 'Pedir sets por texto (Ollama)'),
       this.row('Dirección de Ollama', url),
