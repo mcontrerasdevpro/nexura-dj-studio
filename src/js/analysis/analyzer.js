@@ -2,6 +2,7 @@
 import { gridUpdate } from '../audio/grid.js';
 import { GRID_VERSION } from './analysis-core.js';
 import { KEY_VERSION } from './key-core.js';
+import { audibleEnd, AUDIBLE_END_VERSION } from '../ai/mixpoint-core.js';
 import { platform } from '../platform.js';
 import { keyToCamelot, keyLabel, KEY_NAMES, yieldToUI } from '../util.js';
 
@@ -77,7 +78,9 @@ export class Analyzer {
       analyzed: true,
       rmsDb: r.rmsDb,
       waveRate: r.waveRate,
-      energy: r.energy, sections: r.sections || [], energyCurve: r.energyCurve || null, energyV: r.energyV || null
+      energy: r.energy, sections: r.sections || [], energyCurve: r.energyCurve || null, energyV: r.energyV || null,
+      // rc.17: dónde deja de sonar de verdad (sin el silencio final ni la cola del fundido), para el punto de mezcla
+      ...audibleEndFields(wave, duration)
     };
     if (!track.bpmLocked) {
       meta.bpm = r.bpm; meta.firstBeat = r.firstBeat; meta.grid = null; meta.gridV = GRID_VERSION; meta.gridAuto = null;
@@ -112,6 +115,11 @@ export const needsGrid = (t) => !!(t && t.source === 'local' && t.analyzed && !t
 // Solo los campos de la tonalidad de unos metadatos de análisis (si la tonalidad está fijada, no trae ninguno)
 export const keyFieldsOf = (m) => Object.fromEntries(['keyTonic', 'keyMinor', 'key', 'camelot', 'keyV'].filter(k => m && m[k] !== undefined).map(k => [k, m[k]]));
 export const needsKey = (t) => !!(t && t.source === 'local' && t.analyzed && !t.keyLocked && (t.keyV || 1) < KEY_VERSION);
+
+// Campos del fin audible para guardar en la pista (con la onda ya calculada; sin reanalizar el audio)
+export const audibleEndFields = (wave, duration) => ({ audibleEnd: audibleEnd(wave, duration), audibleEndV: AUDIBLE_END_VERSION });
+// ¿falta el fin audible (pista analizada antes de la rc.17 o con un cálculo de otra versión)?
+export const needsAudibleEnd = (t) => !!(t && t.source === 'local' && t.analyzed && t.audibleEndV !== AUDIBLE_END_VERSION);
 
 // BPM fijado por el usuario: el análisis lo respeta (solo calcula lo demás con esa rejilla)
 const lockOpts = (track, opts) => (track.bpmLocked && track.bpm ? { ...opts, lockedBpm: track.bpm, lockedFirstBeat: track.firstBeat || 0 } : opts);

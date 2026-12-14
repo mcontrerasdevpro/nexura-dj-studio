@@ -6,6 +6,7 @@
 // seguida, fundido de N s o mezcla con sync (las mismas curvas e intercambio de graves del Automix).
 import { Emitter, clamp } from '../util.js';
 import { AutoplayQueue, autoplayOptions, transitionStart, fadeLevels, autoplayLabel } from './autoplay-core.js';
+import { mixEnd } from './mixpoint-core.js';
 
 const IDLE_STOP_MS = 5000;   // los dos decks en pausa más de este tiempo → el Autoplay se detiene
 const STALL_MS = 8000;       // un vídeo de YouTube que no avanza (bloqueado, error) → se salta
@@ -163,7 +164,19 @@ export class Autoplay extends Emitter {
   }
   startAt(cur, kind) {
     if (kind === 'sync') return this.app.automix.mixOutTime(cur);
-    return transitionStart(kind, cur.duration, { fadeSecs: this.opts.fadeSecs, tempo: cur.tempo || 1 });
+    // rc.17: el fundido acaba en el fin audible (si el tema termina en silencio o en un fundido largo, antes de él);
+    // «seguidas» sigue tocando el tema entero
+    const end = kind === 'fade' && !cur.isYT ? mixEnd(cur.duration, this.app.automix.audibleOf(cur.track)) : cur.duration;
+    return transitionStart(kind, end, { fadeSecs: this.opts.fadeSecs, tempo: cur.tempo || 1 });
+  }
+  // Punto donde empezará la mezcla del deck que suena (para marcarlo en la onda general); null si no aplica
+  markFor(d) {
+    if (!this.on_ || this.mix || !d || d !== this.lastCur || !d.track || d.isYT) return null;
+    const nxt = this.other(d);
+    const kind = this.kindFor(d, nxt && nxt.track ? nxt : d);
+    if (kind === 'sync') return this.app.automix.mixOutPoint(d);
+    if (kind === 'fade') { const t = this.startAt(d, 'fade'); return Number.isFinite(t) ? { t, len: this.opts.fadeSecs * (d.tempo || 1) } : null; }
+    return null;
   }
 
   // Llamado cada 100 ms desde la app

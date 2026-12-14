@@ -2,6 +2,7 @@
 // de la IA), la carga en el otro deck, la sincroniza y hace la transición en el outro con
 // fundido de faders e intercambio de graves (la técnica clásica de «bass swap»).
 import { Emitter, clamp } from '../util.js';
+import { mixOutPoint, audibleEnd, advanceBars, AUDIBLE_END_VERSION } from './mixpoint-core.js';
 
 export class Automix extends Emitter {
   constructor(app) {
@@ -83,15 +84,37 @@ export class Automix extends Emitter {
     const intro = (t.sections || []).find(s => s.type === 'intro');
     return intro ? intro.t : (t.firstBeat || 0);
   }
+  // rc.17: compases que se adelanta la mezcla (Ajustes → IA → «Adelantar la mezcla»)
+  get advance() { return advanceBars(this.app.settings.automixAdvanceBars); }
+  // Fin audible de la pista (rc.17): el guardado; si la pista se analizó antes, se calcula con la onda que ya está en
+  // memoria (y se recuerda); sin onda, null → se usa el final del archivo, como antes
+  audibleOf(t) {
+    if (!t) return null;
+    if (t.audibleEndV === AUDIBLE_END_VERSION) return t.audibleEnd ?? null;
+    if (!this.aeCache) this.aeCache = new Map();
+    if (this.aeCache.has(t.id)) return this.aeCache.get(t.id);
+    const w = this.app.analyzer && this.app.analyzer.waves ? this.app.analyzer.waves.get(t.id) : null;
+    if (!w) return null;
+    let v = null;
+    try { v = audibleEnd(w, t.duration); } catch (_) { v = null; }
+    this.aeCache.set(t.id, v);
+    return v;
+  }
+  // Punto de mezcla de la pista que suena (ai/mixpoint-core.js): Salida → outro → fin audible, a compás, adelantado
+  // lo que diga el ajuste y nunca antes del 40 % del tema
+  mixOutPoint(d) {
+    if (!d || !d.track) return null;
+    return mixOutPoint(d.track, { duration: d.duration, bars: this.bars, advance: this.advance, audible: this.audibleOf(d.track) });
+  }
+  // Punto donde empezará la mezcla del deck que suena (para marcarlo en la onda general); null si no aplica
+  markFor(d) {
+    if (!this.on_ || this.mix || !d || d.isYT || d !== this.current()) return null;
+    return this.mixOutPoint(d);
+  }
   // Momento de empezar la transición en la pista que suena
   mixOutTime(d) {
-    const t = d.track;
-    const outro = (t.sections || []).find(s => s.type === 'outro');
-    // duración de la transición según el grid (con BPM variable, la del tramo donde se mezcla)
-    const len = d.beatsSec(this.bars * 4, outro ? outro.t : Math.max(0, d.duration - 30));
-    let at = outro ? outro.t : d.duration - len - 4;
-    if (at + len > d.duration - 1) at = d.duration - len - 1; // que la transición quepa
-    return Math.max(d.duration * 0.4, at);
+    const p = this.mixOutPoint(d);
+    return p ? p.t : Infinity;
   }
 
   async nextTrack(cur) {
